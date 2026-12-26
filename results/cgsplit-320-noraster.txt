@@ -1,0 +1,179 @@
+rc=0
+callgrind.out.1: 490.2 M instructions, 30 frames, 16.34 M a frame
+   56.0%     9.15 M/frame  TinyGL transform, clip, light, API
+              1.60 M/frame  TinyGL::GLContext::gl_add_op(TinyGL::GLParam*)
+              1.46 M/frame  TinyGL::GLContext::gl_vertex_transform(TinyGL::GLVertex*)
+              0.94 M/frame  TinyGL::GLContext::gl_shade_vertex(TinyGL::GLVertex*)
+              0.83 M/frame  TinyGL::GLContext::glopVertex(TinyGL::GLParam*)
+    9.7%     1.58 M/frame  TinyGL dirty rectangles, draw-call queue
+              0.34 M/frame  TinyGL::RasterizationDrawCall::RasterizationState::operator==(TinyGL::RasterizationDrawCall::RasterizationStat
+              0.30 M/frame  TinyGL::RasterizationDrawCall::captureState() const
+              0.24 M/frame  TinyGL::RasterizationDrawCall::computeDirtyRegion()
+              0.20 M/frame  TinyGL::GLContext::presentBufferDirtyRects(Common::List<Common::Rect>&)
+    9.3%     1.53 M/frame  libc: memcpy, memset, malloc
+              0.44 M/frame  __memcpy_avx_unaligned_erms
+              0.34 M/frame  _int_malloc
+              0.15 M/frame  _int_free_merge_chunk
+              0.12 M/frame  free
+    5.6%     0.91 M/frame  maths (matrix, vector, quaternion)
+              0.13 M/frame  Math::MatrixBase<4, 4>::Row::operator<<(float)
+              0.12 M/frame  Math::Matrix<4, 4>::Matrix()
+              0.09 M/frame  Math::Rotation3D<Math::Matrix<4, 4> >::buildFromEuler(Math::Angle const&, Math::Angle const&, Math::Angle cons
+              0.05 M/frame  Math::Quaternion::toMatrix(Math::Matrix<4, 4>&) const
+    3.3%     0.53 M/frame  ScummVM core (streams, strings, events)
+              0.23 M/frame  TinyGL::GLContext::presentBufferDirtyRects(Common::List<Common::Rect>&)
+              0.10 M/frame  TinyGL::RasterizationDrawCall::computeDirtyRegion()
+              0.06 M/frame  TinyGL::GLContext::issueDrawCall(TinyGL::DrawCall*)
+              0.04 M/frame  StdioStream::read(void*, unsigned int)
+    3.0%     0.50 M/frame  sound: mixer, rate conversion
+              0.27 M/frame  int Audio::RateConverter_Impl<true, true, true>::interpolateConvert<(unsigned short)65535, (unsigned short)655
+              0.18 M/frame  int Audio::RateConverter_Impl<false, true, false>::convertForType<short, (Audio::MixMode)1>(Audio::AudioStream
+              0.03 M/frame  Audio::RawStream<2, false, true>::readBuffer(short*, int)
+              0.01 M/frame  Audio::RawStream<2, false, false>::readBuffer(short*, int)
+    2.9%     0.48 M/frame  video codec (SMUSH Blocky16, VIMA)
+              0.48 M/frame  Grim::decompressVima(unsigned char const*, short*, int, unsigned short*, bool)
+              0.00 M/frame  Grim::MoviePlayer::timerCallback(void*)
+              0.00 M/frame  Grim::MoviePlayer::prepareFrame()
+              0.00 M/frame  Grim::SmushDecoder::SmushVideoTrack::getCurFrame() const
+    2.8%     0.46 M/frame  grim renderer glue (gfx_tinygl, bitmaps, text)
+              0.31 M/frame  Grim::GfxTinyGL::drawModelFace(Grim::Mesh const*, Grim::MeshFace const*)
+              0.08 M/frame  Grim::GfxTinyGL::selectTexture(Grim::Texture const*)
+              0.03 M/frame  Grim::GfxBase::drawMesh(Grim::Mesh const*)
+              0.01 M/frame  Grim::Lab::hasFile(Common::Path const&) const
+    2.4%     0.39 M/frame  animation, models, costumes, actors
+              0.07 M/frame  Grim::MeshFace::draw(Grim::Mesh const*) const
+              0.06 M/frame  Grim::Material::select() const
+              0.05 M/frame  Grim::KeyframeAnim::KeyframeNode::animate(Grim::ModelNode&, float, float, bool) const
+              0.04 M/frame  Grim::GfxTinyGL::drawModelFace(Grim::Mesh const*, Grim::MeshFace const*)
+    1.4%     0.22 M/frame  other
+              0.19 M/frame  Blit_RGB565_32_SSE41.lto_priv.0
+              0.01 M/frame  TinyGL::Vector3::normalize()
+              0.01 M/frame  0x0000000004a903c0
+              0.01 M/frame  0x0000000004a90e50
+    1.3%     0.21 M/frame  Lua interpreter and script opcodes
+              0.04 M/frame  Grim::luaV_execute(Grim::lua_Task*)'2
+              0.03 M/frame  Grim::luaD_call(int, int)'2
+              0.03 M/frame  Grim::luaV_execute(Grim::lua_Task*)
+              0.01 M/frame  Grim::luaD_call(int, int)
+    1.0%     0.16 M/frame  SDL
+              0.07 M/frame  SDL_BlitCopy
+              0.04 M/frame  Blit_RGB565_32_SSE41.lto_priv.0
+              0.03 M/frame  SDL_FillSurfaceRect4SSE
+              0.00 M/frame  find_first_item
+    0.8%     0.14 M/frame  TinyGL rasteriser (spans, pixels)
+              0.14 M/frame  TinyGL::RasterizationDrawCall::operator==(TinyGL::RasterizationDrawCall const&) const
+              0.00 M/frame  TinyGL::getSurfaceRef(Graphics::Surface&)
+    0.3%     0.04 M/frame  libm, libgcc, libstdc++
+              0.04 M/frame  operator new(unsigned long)
+              0.01 M/frame  operator delete(void*)
+              0.00 M/frame  operator delete[](void*)
+              0.00 M/frame  operator new[](unsigned long)
+    0.2%     0.04 M/frame  Lua garbage collector
+              0.02 M/frame  Grim::insert(char const*, int, Grim::stringtable*)
+              0.01 M/frame  Grim::present(Grim::Hash*, Grim::TObject*)
+              0.00 M/frame  Grim::luaH_get(Grim::Hash*, Grim::TObject*)
+              0.00 M/frame  Grim::luaH_set(Grim::Hash*, Grim::TObject*)
+  entry points (inclusive; a recursive function counts double):
+      11.22 M/frame        30 calls  11222059 Ir/call  Grim::GrimEngine::updateDisplayScene()
+       2.66 M/frame        30 calls   2663870 Ir/call  Grim::GrimEngine::doFlip()
+       1.16 M/frame        30 calls   1159017 Ir/call  Grim::GrimEngine::luaUpdate() [clone .part.0]
+      11.22 M/frame        30 calls  11221653 Ir/call  Grim::GrimEngine::drawNormalMode()
+       2.66 M/frame        30 calls   2663846 Ir/call  Grim::GfxTinyGL::flipBuffer(bool)
+       2.29 M/frame        30 calls   2288150 Ir/call  TinyGL::presentBuffer(Common::List<Common::Rect>&)
+       0.52 M/frame        86 calls    180517 Ir/call  Audio::MixerImpl::mixCallback(unsigned char*, unsigned int)
+       0.49 M/frame        40 calls    367979 Ir/call  Grim::Imuse::callback()
+       0.50 M/frame       210 calls     70769 Ir/call  DefaultTimerManager::handler()
+       0.37 M/frame        30 calls    365970 Ir/call  virtual thunk to SurfaceSdlGraphicsManager::updateScreen()
+       9.23 M/frame     81750 calls      3387 Ir/call  Grim::GfxTinyGL::drawModelFace(Grim::Mesh const*, Grim::MeshFace const*)
+      11.22 M/frame       300 calls   1121644 Ir/call  Grim::Actor::draw()
+      11.19 M/frame       300 calls   1119256 Ir/call  Grim::Actor::drawCostume(Grim::Costume*)
+       0.77 M/frame       300 calls     77257 Ir/call  Grim::Costume::animate()
+callgrind.out.2: 468.5 M instructions, 30 frames, 15.62 M a frame
+   60.1%     9.38 M/frame  TinyGL transform, clip, light, API
+              2.28 M/frame  TinyGL::GLContext::gl_shade_vertex(TinyGL::GLVertex*)
+              1.47 M/frame  TinyGL::GLContext::gl_vertex_transform(TinyGL::GLVertex*)
+              1.21 M/frame  TinyGL::GLContext::gl_add_op(TinyGL::GLParam*)
+              0.86 M/frame  TinyGL::GLContext::glopVertex(TinyGL::GLParam*)
+    9.5%     1.48 M/frame  libc: memcpy, memset, malloc
+              0.36 M/frame  _int_malloc
+              0.35 M/frame  __memcpy_avx_unaligned_erms
+              0.16 M/frame  _int_free_merge_chunk
+              0.13 M/frame  free
+    8.7%     1.36 M/frame  TinyGL dirty rectangles, draw-call queue
+              0.33 M/frame  TinyGL::RasterizationDrawCall::RasterizationState::operator==(TinyGL::RasterizationDrawCall::RasterizationStat
+              0.24 M/frame  TinyGL::RasterizationDrawCall::captureState() const
+              0.23 M/frame  TinyGL::RasterizationDrawCall::computeDirtyRegion()
+              0.17 M/frame  TinyGL::GLContext::presentBufferDirtyRects(Common::List<Common::Rect>&)
+    4.5%     0.71 M/frame  maths (matrix, vector, quaternion)
+              0.11 M/frame  Math::MatrixBase<4, 4>::Row::operator<<(float)
+              0.09 M/frame  Math::Matrix<4, 4>::Matrix()
+              0.07 M/frame  Math::Rotation3D<Math::Matrix<4, 4> >::buildFromEuler(Math::Angle const&, Math::Angle const&, Math::Angle cons
+              0.04 M/frame  Math::Quaternion::operator*(Math::Quaternion const&) const
+    2.9%     0.46 M/frame  video codec (SMUSH Blocky16, VIMA)
+              0.46 M/frame  Grim::decompressVima(unsigned char const*, short*, int, unsigned short*, bool)
+              0.00 M/frame  Grim::MoviePlayer::timerCallback(void*)
+              0.00 M/frame  Grim::MoviePlayer::prepareFrame()
+              0.00 M/frame  Grim::SmushDecoder::SmushVideoTrack::getCurFrame() const
+    2.8%     0.44 M/frame  ScummVM core (streams, strings, events)
+              0.19 M/frame  TinyGL::GLContext::presentBufferDirtyRects(Common::List<Common::Rect>&)
+              0.10 M/frame  TinyGL::RasterizationDrawCall::computeDirtyRegion()
+              0.05 M/frame  TinyGL::GLContext::issueDrawCall(TinyGL::DrawCall*)
+              0.05 M/frame  StdioStream::read(void*, unsigned int)
+    2.2%     0.34 M/frame  grim renderer glue (gfx_tinygl, bitmaps, text)
+              0.24 M/frame  Grim::GfxTinyGL::drawModelFace(Grim::Mesh const*, Grim::MeshFace const*)
+              0.06 M/frame  Grim::GfxTinyGL::selectTexture(Grim::Texture const*)
+              0.02 M/frame  Grim::GfxBase::drawMesh(Grim::Mesh const*)
+              0.00 M/frame  Grim::GfxTinyGL::setupLight(Grim::Light*, int)
+    2.0%     0.31 M/frame  sound: mixer, rate conversion
+              0.27 M/frame  int Audio::RateConverter_Impl<true, true, true>::interpolateConvert<(unsigned short)65535, (unsigned short)655
+              0.03 M/frame  Audio::RawStream<2, false, true>::readBuffer(short*, int)
+              0.00 M/frame  Audio::RawStream<2, false, true>::fillBuffer(int)
+              0.00 M/frame  Audio::MixerImpl::mixCallback(unsigned char*, unsigned int)
+    1.9%     0.29 M/frame  animation, models, costumes, actors
+              0.05 M/frame  Grim::MeshFace::draw(Grim::Mesh const*) const
+              0.05 M/frame  Grim::Material::select() const
+              0.04 M/frame  Grim::KeyframeAnim::KeyframeNode::animate(Grim::ModelNode&, float, float, bool) const
+              0.03 M/frame  Grim::AnimManager::animate(Grim::ModelNode*, int)
+    1.5%     0.24 M/frame  other
+              0.19 M/frame  Blit_RGB565_32_SSE41.lto_priv.0
+              0.01 M/frame  TinyGL::Vector3::normalize()
+              0.01 M/frame  TinyGL::GLContext::gl_shade_vertex(TinyGL::GLVertex*)
+              0.01 M/frame  0x0000000004a90e50
+    1.4%     0.22 M/frame  Lua interpreter and script opcodes
+              0.04 M/frame  Grim::luaV_execute(Grim::lua_Task*)'2
+              0.04 M/frame  Grim::luaV_execute(Grim::lua_Task*)
+              0.03 M/frame  Grim::luaD_call(int, int)'2
+              0.01 M/frame  Grim::luaD_call(int, int)
+    1.0%     0.16 M/frame  SDL
+              0.07 M/frame  SDL_BlitCopy
+              0.04 M/frame  Blit_RGB565_32_SSE41.lto_priv.0
+              0.03 M/frame  SDL_FillSurfaceRect4SSE
+              0.00 M/frame  find_first_item
+    0.9%     0.14 M/frame  TinyGL rasteriser (spans, pixels)
+              0.14 M/frame  TinyGL::RasterizationDrawCall::operator==(TinyGL::RasterizationDrawCall const&) const
+              0.00 M/frame  TinyGL::getSurfaceRef(Graphics::Surface&)
+    0.3%     0.04 M/frame  libm, libgcc, libstdc++
+              0.04 M/frame  operator new(unsigned long)
+              0.01 M/frame  operator delete(void*)
+              0.00 M/frame  operator delete[](void*)
+              0.00 M/frame  operator new[](unsigned long)
+    0.2%     0.04 M/frame  Lua garbage collector
+              0.02 M/frame  Grim::present(Grim::Hash*, Grim::TObject*)
+              0.01 M/frame  Grim::insert(char const*, int, Grim::stringtable*)
+              0.01 M/frame  Grim::luaH_get(Grim::Hash*, Grim::TObject*)
+              0.00 M/frame  Grim::luaH_set(Grim::Hash*, Grim::TObject*)
+  entry points (inclusive; a recursive function counts double):
+      10.98 M/frame        30 calls  10982819 Ir/call  Grim::GrimEngine::updateDisplayScene()
+       2.66 M/frame        30 calls   2655718 Ir/call  Grim::GrimEngine::doFlip()
+       1.05 M/frame        30 calls   1045411 Ir/call  Grim::GrimEngine::luaUpdate() [clone .part.0]
+      10.98 M/frame        30 calls  10982413 Ir/call  Grim::GrimEngine::drawNormalMode()
+       2.66 M/frame        30 calls   2655694 Ir/call  Grim::GfxTinyGL::flipBuffer(bool)
+       2.28 M/frame        30 calls   2282096 Ir/call  TinyGL::presentBuffer(Common::List<Common::Rect>&)
+       0.33 M/frame        86 calls    113627 Ir/call  Audio::MixerImpl::mixCallback(unsigned char*, unsigned int)
+       0.46 M/frame        40 calls    348005 Ir/call  Grim::Imuse::callback()
+       0.47 M/frame       210 calls     66962 Ir/call  DefaultTimerManager::handler()
+       0.37 M/frame        30 calls    365103 Ir/call  virtual thunk to SurfaceSdlGraphicsManager::updateScreen()
+       9.69 M/frame     64290 calls      4522 Ir/call  Grim::GfxTinyGL::drawModelFace(Grim::Mesh const*, Grim::MeshFace const*)
+      10.93 M/frame       300 calls   1093005 Ir/call  Grim::Actor::drawCostume(Grim::Costume*)
+      10.98 M/frame       300 calls   1097809 Ir/call  Grim::Actor::draw()
+       0.63 M/frame       330 calls     57714 Ir/call  Grim::Costume::animate()

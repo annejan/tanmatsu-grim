@@ -33,6 +33,38 @@
 #include "graphics/surface.h"
 #include "engines/grim/grim.h"
 
+// The heap, counted exactly: malloc and friends defined here take the place of libc's
+// for the program and all its libraries. A block counts as its usable size plus one
+// size_t of header. g_heapPeak is the highest value since the last log line.
+extern "C" {
+void *__libc_malloc(size_t);
+void __libc_free(void *);
+void *__libc_calloc(size_t, size_t);
+void *__libc_realloc(void *, size_t);
+void *__libc_memalign(size_t, size_t);
+}
+static size_t g_heapCur, g_heapPeak, g_heapBlocks;
+static inline void heapAdd(void *p) {
+	if (!p) return;
+	size_t c = __atomic_add_fetch(&g_heapCur, malloc_usable_size(p) + sizeof(size_t), __ATOMIC_RELAXED);
+	__atomic_add_fetch(&g_heapBlocks, 1, __ATOMIC_RELAXED);
+	if (c > g_heapPeak) g_heapPeak = c;
+}
+static inline void heapSub(void *p) {
+	if (!p) return;
+	__atomic_sub_fetch(&g_heapCur, malloc_usable_size(p) + sizeof(size_t), __ATOMIC_RELAXED);
+	__atomic_sub_fetch(&g_heapBlocks, 1, __ATOMIC_RELAXED);
+}
+extern "C" {
+void *malloc(size_t n) { void *p = __libc_malloc(n); heapAdd(p); return p; }
+void free(void *p) { heapSub(p); __libc_free(p); }
+void *calloc(size_t a, size_t b) { void *p = __libc_calloc(a, b); heapAdd(p); return p; }
+void *realloc(void *o, size_t n) { heapSub(o); void *p = __libc_realloc(o, n); if (p) heapAdd(p); else if (n) heapAdd(o); return p; }
+void *memalign(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p); return p; }
+void *aligned_alloc(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p); return p; }
+int posix_memalign(void **r, size_t a, size_t n) { void *p = __libc_memalign(a, n); if (!p) return 12; heapAdd(p); *r = p; return 0; }
+}
+
 extern "C" {
 int __real_SDL_PollEvent(SDL_Event *ev);
 Uint32 __real_SDL_GetTicks(void);
@@ -149,6 +181,9 @@ void endOfFrame() {
 			// the C heap in use: malloc arena plus mmapped blocks
 			struct mallinfo2 mi = mallinfo2();
 			fprintf(g_log, "h %ld %zu\n", g_frame, mi.uordblks + mi.hblkhd);
+			// p: exact count: now, highest since the last line, blocks
+			fprintf(g_log, "p %ld %zu %zu %zu\n", g_frame, g_heapCur, g_heapPeak, g_heapBlocks);
+			g_heapPeak = g_heapCur;
 		}
 	}
 	g_lastCount = c;

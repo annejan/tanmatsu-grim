@@ -1,0 +1,35 @@
+# 32-bit host build (-m32), 320x240, nearest, one 16-bit bitmap copy, draw-call memory 2 x 3072 KB, compact LAB table, one speech language
+# exact count: usable size + one size_t for each block; includes about 1.6 MB of SDL surfaces (host only)
+whole run: highest 38.26 MB
+office       start  27.97  highest  32.49  end  30.55 MB  blocks 116972
+load_rf      start  28.50  highest  31.72  end  28.49 MB  blocks 112277
+idle_rf      start  28.51  highest  29.09  end  29.04 MB  blocks 112826
+load_cn      start  35.63  highest  38.26  end  35.47 MB  blocks 98922
+idle_cn      start  35.49  highest  35.72  end  35.62 MB  blocks 100628
+load_st      start  30.76  highest  33.87  end  30.47 MB  blocks 91300
+idle_st      start  30.48  highest  30.60  end  30.52 MB  blocks 91811
+load_dd      start  31.84  highest  33.67  end  31.87 MB  blocks 112032
+idle_dd      start  31.87  highest  32.65  end  32.34 MB  blocks 112040
+load_fe      start  28.56  highest  31.08  end  28.75 MB  blocks 87692
+idle_fe      start  28.77  highest  28.82  end  28.73 MB  blocks 87188
+load_lo      start  26.50  highest  28.23  end  26.45 MB  blocks 78328
+idle_lo      start  26.45  highest  26.54  end  26.39 MB  blocks 77920
+load_pk      start  28.01  highest  29.60  end  27.95 MB  blocks 91395
+idle_pk      start  27.96  highest  28.03  end  27.91 MB  blocks 91079
+# the same on the 64-bit build
+whole run: highest 42.89 MB
+office       start  31.82  highest  36.75  end  34.97 MB  blocks 117856
+load_rf      start  32.83  highest  36.15  end  32.85 MB  blocks 113161
+idle_rf      start  32.88  highest  33.54  end  33.45 MB  blocks 113710
+load_cn      start  39.73  highest  42.89  end  39.51 MB  blocks 99772
+idle_cn      start  39.54  highest  39.85  end  39.72 MB  blocks 101479
+load_st      start  34.80  highest  37.91  end  34.45 MB  blocks 92184
+idle_st      start  34.46  highest  34.64  end  34.52 MB  blocks 92695
+load_dd      start  36.16  highest  38.10  end  36.21 MB  blocks 112941
+idle_dd      start  36.21  highest  37.00  end  36.68 MB  blocks 112922
+load_fe      start  32.47  highest  35.01  end  32.68 MB  blocks 88513
+idle_fe      start  32.71  highest  32.79  end  32.64 MB  blocks 88046
+load_lo      start  30.26  highest  31.99  end  30.22 MB  blocks 79176
+idle_lo      start  30.23  highest  30.35  end  30.14 MB  blocks 78768
+load_pk      start  32.02  highest  33.67  end  31.98 MB  blocks 92245
+idle_pk      start  31.99  highest  32.08  end  31.93 MB  blocks 91929

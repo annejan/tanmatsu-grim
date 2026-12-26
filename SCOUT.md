@@ -397,3 +397,171 @@ it was measured. Decide on it only after Grim runs.
 - `results/`: the tables behind this file.
 - Game data and run output: `~/scout-data/` (not in any
   repository; 5.3 GB unpacked, safe to delete).
+
+---
+
+# Second round: 320x240 built and measured, two cores, 32-bit heap
+
+Date: 2026-12-26, later the same night. PC only. Two tests, each with a stop
+rule from the coordinator. Test A (speed) passed its rule. **Test B (memory)
+failed its rule: the result is no-go.**
+
+The game data was unpacked again (only the files the classic path opens,
+2.6 GB, and `commentary.lab`: without it the remaster's scripts stop with
+"Unable to find commentary definition").
+
+## What was built
+
+`scout/apply-cuts.py` changes copies of five more ScummVM files
+(`engines/grim/gfx_tinygl.cpp`, `engines/grim/lab.cpp`,
+`graphics/tinygl/zblit.cpp`, `graphics/tinygl/zdirtyrect.cpp`, and one line in
+`grim.cpp`). `scout/classic-path.patch` is now the whole difference (617
+lines). Each cut has a switch in the environment, so one binary gives before
+and after:
+
+| Switch | Cut |
+|--------|-----|
+| `GRIM_DIV=2` | Render at 320x240. Game coordinates stay 640x480. Backgrounds, object bitmaps and text are halved at load with a box filter (key colour kept), z-bitmaps and movie frames with one sample; blit positions are halved. |
+| `GRIM_NEAREST=1` | Nearest texels in place of bilinear. |
+| `GRIM_LEAN=1` | One 16-bit copy of each bitmap: opaque bitmaps as one surface in the frame buffer's format, keyed bitmaps as lines only, z-bitmaps 16-bit and widened through a table at the blit. The loader's copy is freed. |
+| `GRIM_DCMEM=<KB>` | Size of each of the two TinyGL draw-call memories. |
+| `GRIM_ONELANG=1` | The LAB table leaves out the five other speech languages (as a repacked card would). The compact LAB table itself (12 bytes and a name for each member) is always on. |
+| `GRIM_CLIP=l,t,r,b` | Rasterise only this part of the screen (for the two-core count). |
+
+The pictures of the lean build are the same, byte for byte, as those of the
+plain 320x240 build in four of six scenes; in the other two 1% of the bytes
+differ (actors in another animation phase).
+
+## Test A: speed at 320x240
+
+Median M host instructions for each frame (`results/frames-320x240.txt`).
+Frames a second at the central factor (5.6 ms for each million) in brackets.
+
+| Scene | 640x480 | 320x240 | 320x240 nearest | nothing rasterised | slower screen half | raster on core 1 |
+|-------|--------:|--------:|----------------:|-------------------:|-------------------:|-----------------:|
+| Office, idle (mean) | 6.0 (12.4) | 6.0 (8.2) | 6.0 (8.1) | 6.0 | 6.0 | 6.0 (30) |
+| Festival, turning | 28.9 | 14.8 | 14.4 (12.4) | 7.9 | 12.5 (14.3) | 8.0 (22) |
+| Roof | 34.2 | 17.9 | 17.9 (10.0) | 11.7 | 15.5 (11.5) | 11.7 (15.2) |
+| Street | 25.4 | 19.0 | 19.0 (9.4) | 15.5 | 18.0 (9.9) | 15.5 (11.5) |
+| **Casino, turning** | 39.7 | 23.7 | **23.2 (7.7)** | 15.2 | **19.9 (9.0)** | **15.2 (11.7)** |
+| **Docks with bees** | 44.1 | 29.8 | **27.0 (6.6)** | 16.2 | **25.9 (6.9)** | **16.4 (10.9)** |
+
+- The first estimate (casino about 22 M, docks about 29 M) was right.
+- Nearest texels give little: 2% in the casino, 10% at the docks.
+- "Nothing rasterised" is the part that cannot leave the first core as the code
+  is: game logic, animation, and TinyGL's vertex work at the time of the call.
+  It is 15-16 M in the busy sets. Callgrind (`results/cgsplit-320-noraster.txt`):
+  TinyGL transform, light and its call list 9.2-9.4 M, draw-call queue and dirty
+  rectangles 1.4-1.6 M, malloc and memcpy 1.5 M, matrix maths 0.7-0.9 M, sound
+  and speech decode 1.0 M, Lua 0.2 M.
+- **Two screen halves, each core one half** (the idea in the task): counted by
+  running with the raster limited to the top, bottom, left or right half. The
+  slower half decides. It helps the casino (9.0 fps) and not the docks (6.9 fps
+  left and right, 6.6 top and bottom): the actors are all in one half.
+- **Raster on the second core while the first core makes the next frame:**
+  frame time is the larger of the two parts. Casino 15.2 M (11.7 fps), docks
+  16.4 M (10.9 fps). TinyGL already keeps two draw-call memories, but textures,
+  blit images and screen reads are shared between the cores then. This is a
+  change in TinyGL's present path with locking, not a free result.
+- At the pessimistic factor (10 ms for each million): casino 4.3 fps on one
+  core, 6.6 with the raster on core 1; docks 3.7 and 6.1.
+- Set change to the street at 320x240: 13 frames, 555 M, worst frame 270 M
+  (640x480: 869 M and 426 M). With the lean bitmaps: 462 M and 206 M.
+
+**Stop rule A** (casino and docks under 8 fps at the central factor with two
+cores): not met with the raster on the second core (11.7 and 10.9 fps). Met for
+the docks with the simple split in two halves (6.9 fps). Test B was done.
+
+## Test B: memory, 32-bit build with the cuts
+
+The 32-bit libraries were there (`g++ -m32`, `/usr/lib/libSDL2-2.0.so.0`,
+`libfreetype.so.6`, `libz.so.1`); nothing was installed. Build in
+`build-host32/`. Valgrind has no 32-bit tools on this host, so the harness now
+counts the heap itself: its own `malloc`, `free`, `calloc`, `realloc` and
+`memalign` add the usable size of each block plus one `size_t`, and log the
+value now and the highest value since the last log line.
+
+All cuts on: 320x240, nearest texels, lean bitmaps, compact LAB table, one
+speech language, draw-call memory 2 x 3072 KB (`results/heap-cuts.txt`):
+
+| Scene | 32-bit, steady | 32-bit, highest | 64-bit, steady |
+|-------|---------------:|----------------:|---------------:|
+| First office | 28.0-30.6 MB | **32.5 MB** | 31.8-35.0 MB |
+| Roof | 29.0 MB | 31.7 MB (while it loads) | 33.5 MB |
+| Casino | 35.6 MB | **38.3 MB** (while it loads) | 39.7 MB |
+| Street | 30.5 MB | 33.9 MB (while it loads) | 34.5 MB |
+| Docks | 32.3 MB | 33.7 MB | 36.7 MB |
+| Festival | 28.7 MB | 31.1 MB | 32.6 MB |
+| Lobby (the smallest) | 26.4 MB | 28.2 MB | 30.1 MB |
+
+About 1.6 MB of each figure is SDL's surfaces, which the badge does not have.
+The casino and later rows are upper bounds (the forced set switch does not run
+the old set's exit script). The office and the lobby are not.
+
+**Stop rule B** (over 21 MB peak in any scene after the cuts): met in every
+scene. The smallest is 24.8 MB without SDL's share; the first room of the game
+is 26.4-30.9 MB. **No-go.**
+
+Where it stays (massif on the 64-bit build with the same cuts,
+`results/massif-lean-64.txt`; roof, 31.2 MB):
+
+| Part | MB |
+|------|---:|
+| Lua state and objects made by scripts | 8.9 |
+| TinyGL draw-call memory, 2 x 3072 KB | 6.3 |
+| Small allocations | 1.9 |
+| Keyframe animations (5.6 in the casino) | 1.7 |
+| Bitmaps, all copies | 1.8 |
+| SDL surfaces (host only) | 1.6 |
+| SMUSH decoder buffers | 1.5 |
+| Costumes, actors, sets | 1.3 |
+| Texel buffers (2.4-3.1 in the casino) | 1.2 |
+| ScummVM core, fonts | 1.7 |
+| LAB tables (was 10.3) | 0.9 |
+| Raw file cache (2.6 in the casino) | 0.9 |
+| TinyGL colour, z and stencil buffers (was 2.15) | 0.5 |
+
+- The bitmap cut did what it should: the office's 45.5 MB became under 2 MB.
+- The first report's estimate was wrong in two places. The draw-call memory
+  cannot go to 2 x 0.5 MB: the festival needs between 2048 and 3072 KB in each
+  of the two (TinyGL keeps every vertex of the frame, about 150 bytes each,
+  and the frame before it). And the Lua state does not shrink to 60%: the
+  32-bit build is only 3.5-4 MB smaller than the 64-bit build in total.
+- What is left is the game itself: all scripts of all sets are loaded at the
+  start. The 1998 box asked for 32 MB of RAM.
+- A further 4-5 MB could come from one draw-call memory (dirty rectangles off,
+  which doubles the frame cost), smaller SMUSH buffers and bitmap fonts. That
+  brings the office to about 22-26 MB: still not under 21 MB, and with no room
+  for a set change.
+
+## The picture at 320x240
+
+Before and after, for the owner (PNG, not in git):
+
+- `~/scout-data/grim-shots/office-640x480.png`, `office-320x240.png`, `office-320x240-doubled.png`
+- `~/scout-data/grim-shots/casino-640x480.png`, `casino-320x240.png`, `casino-320x240-doubled.png`
+- `~/scout-data/grim-shots/docks-640x480.png`, `docks-320x240.png`, `docks-320x240-doubled.png`
+- `~/scout-data/grim-shots/street-640x480.png`, `street-320x240.png`, `street-320x240-doubled.png`
+
+`-doubled` is the 320x240 frame with each pixel doubled, as the panel would
+show it. My view: the scenes stay readable and the actors keep their shape;
+the fine detail of the backgrounds (the casino mural, the tiles) is gone. No
+screenshot has a line of text in it: text at half size was built but not
+judged.
+
+## Verdict of the second round
+
+- Speed: 6.6-7.7 fps in the two busiest sets on one core at 320x240, about
+  11 fps if the rasteriser moves to the second core, 30 fps in quiet rooms
+  (central factor; 4-6.6 fps pessimistic). Enough for an adventure, with work.
+- Memory: 26-38 MB against about 21 MB, measured on a 32-bit build with every
+  cut of the first report in place. **No-go on this badge.** It would fit a
+  board with 64 MB of PSRAM.
+- No estimate of the work is given, because the result is not a go.
+
+What can be deleted (nothing was deleted):
+
+- `~/scout-data/grim-remastered/` (2.7 GB, unpacked game data)
+- `~/scout-data/grim-run/` (links, logs, callgrind and massif output)
+- `~/Projects/tanmatsu-grim/build-host/`, `build-host32/`, `build-rv32/` (not in git)
+- Keep `~/scout-data/grim-shots/` until the owner has seen it.

@@ -1,0 +1,58 @@
+heap by snapshot (MB): 0:0 1:12 2:16 3:28 4:27 5:31 6:31 7:31 8:30 9:30 10:30 11:35 12:31 13:31 14:31 15:31 16:31 17:31 18:31 19:31 20:31 21:31 22:31 23:31 24:31 25:31 26:31 27:32 28:41 29:38 30:38 31:38 32:38 33:38 34:38 35:38 36:38 37:38 38:38 39:38 40:38 41:38 42:38 43:38 44:38 45:38 46:38 47:38 48:38 49:38 50:38 51:38 52:38 53:38 54:38 55:38 56:38
+snapshot 21: heap 31.2 MB
+    8.89 MB  Lua state: scripts, tables, strings, and objects made by scripts
+    6.29 MB  TinyGL draw-call queues (2 x 5 MB by default)
+    1.85 MB  small allocations below the massif threshold
+    1.65 MB  keyframe animations
+    1.65 MB  bitmaps: TinyGL blit images (converted copy, line lists)
+    1.63 MB  SDL backend surfaces (host only)
+    1.53 MB  movies (SMUSH)
+    1.33 MB  costumes, actors, sets
+    1.24 MB  textures: TinyGL texel buffers
+    0.99 MB  ScummVM core, GUI, other
+    0.89 MB  LAB archives: file tables
+    0.85 MB  resource cache of raw files
+    0.74 MB  fonts
+    0.54 MB  TinyGL frame, depth and stencil buffers
+    0.46 MB  models
+    0.37 MB  textures: material source data
+    0.18 MB  sound
+    0.15 MB  bitmaps: z-bitmaps as RGBA32 and their copy (createBitmap)
+snapshot 28: heap 40.6 MB
+    9.12 MB  Lua state: scripts, tables, strings, and objects made by scripts
+    6.29 MB  TinyGL draw-call queues (2 x 5 MB by default)
+    5.59 MB  keyframe animations
+    3.07 MB  textures: TinyGL texel buffers
+    2.58 MB  small allocations below the massif threshold
+    2.56 MB  resource cache of raw files
+    1.80 MB  bitmaps: TinyGL blit images (converted copy, line lists)
+    1.56 MB  SDL backend surfaces (host only)
+    1.53 MB  movies (SMUSH)
+    1.34 MB  costumes, actors, sets
+    1.29 MB  textures: material source data
+    0.92 MB  ScummVM core, GUI, other
+    0.89 MB  LAB archives: file tables
+    0.67 MB  fonts
+    0.46 MB  TinyGL frame, depth and stencil buffers
+    0.41 MB  models
+    0.31 MB  bitmaps: z-bitmaps as RGBA32 and their copy (createBitmap)
+    0.18 MB  sound
+snapshot 56: heap 38.1 MB
+    9.05 MB  Lua state: scripts, tables, strings, and objects made by scripts
+    6.29 MB  TinyGL draw-call queues (2 x 5 MB by default)
+    5.59 MB  keyframe animations
+    2.56 MB  resource cache of raw files
+    2.43 MB  textures: TinyGL texel buffers
+    2.28 MB  small allocations below the massif threshold
+    1.56 MB  SDL backend surfaces (host only)
+    1.53 MB  movies (SMUSH)
+    1.34 MB  costumes, actors, sets
+    1.26 MB  textures: material source data
+    0.92 MB  ScummVM core, GUI, other
+    0.89 MB  LAB archives: file tables
+    0.67 MB  fonts
+    0.50 MB  models
+    0.46 MB  TinyGL frame, depth and stencil buffers
+    0.42 MB  bitmaps: TinyGL blit images (converted copy, line lists)
+    0.17 MB  sound
+    0.15 MB  bitmaps: z-bitmaps as RGBA32 and their copy (createBitmap)

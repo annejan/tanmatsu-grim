@@ -1,0 +1,72 @@
+# 320x240, bilinear
+w1_mo_video   100 frames  median   5.96  mean   8.81  p95  13.93  max   18.67  sum    880.9
+w2_mo_idle     60 frames  median   5.99  mean   8.18  p95  13.62  max   18.24  sum    490.7
+w3_fe_turn     60 frames  median  14.82  mean  14.73  p95  15.62  max   15.86  sum    883.7
+w4_rf_idle     60 frames  median  17.94  mean  17.51  p95  18.56  max   22.43  sum   1050.7
+w5_load_st     13 frames  median  18.62  mean  43.93  p95  99.10  max  269.55  sum    571.0
+w6_st_idle     60 frames  median  18.96  mean  19.01  p95  19.60  max   23.14  sum   1140.5
+w7_cn_turn     60 frames  median  23.67  mean  23.95  p95  25.76  max   38.07  sum   1436.9
+w8_dd_idle     60 frames  median  29.84  mean  30.50  p95  40.71  max   64.77  sum   1830.3
+# 320x240, nearest texels
+w1_mo_video   100 frames  median   5.96  mean   9.00  p95  15.70  max   18.72  sum    899.6
+w2_mo_idle     60 frames  median   5.99  mean   8.29  p95  15.29  max   19.54  sum    497.7
+w3_fe_turn     60 frames  median  14.95  mean  15.10  p95  16.97  max   17.63  sum    905.8
+w4_rf_idle     60 frames  median  18.16  mean  18.32  p95  21.01  max   22.03  sum   1099.3
+w5_load_st     13 frames  median  19.19  mean  43.27  p95  82.97  max  270.97  sum    562.6
+w6_st_idle     60 frames  median  19.32  mean  19.99  p95  21.88  max   30.71  sum   1199.4
+w7_cn_turn     60 frames  median  21.27  mean  21.93  p95  24.84  max   34.29  sum   1315.6
+w8_dd_idle     60 frames  median  21.67  mean  22.77  p95  33.23  max   55.91  sum   1366.4
+# 320x240, nearest, all memory cuts (64-bit)
+w1_mo_video   100 frames  median   5.96  mean   8.43  p95  14.03  max   15.46  sum    843.2
+w2_mo_idle     60 frames  median   5.99  mean   7.93  p95  13.78  max   14.29  sum    476.0
+w3_fe_turn     60 frames  median  14.26  mean  14.25  p95  15.87  max   16.35  sum    855.2
+w4_rf_idle     60 frames  median  18.31  mean  18.40  p95  20.97  max   22.01  sum   1104.1
+w5_load_st     13 frames  median  18.53  mean  35.97  p95  60.93  max  204.34  sum    467.6
+w6_st_idle     60 frames  median  18.06  mean  18.33  p95  20.50  max   21.75  sum   1099.7
+w7_cn_turn     60 frames  median  22.60  mean  23.18  p95  25.01  max   34.08  sum   1390.6
+w8_dd_idle     60 frames  median  28.67  mean  29.02  p95  37.53  max   60.12  sum   1741.5
+# nothing rasterised (GRIM_CLIP=0,0,0,0): the part that stays on the first core
+w1_mo_video   100 frames  median   5.96  mean   6.43  p95   7.69  max    8.05  sum    643.3
+w2_mo_idle     60 frames  median   5.99  mean   6.16  p95   7.19  max    9.91  sum    369.8
+w3_fe_turn     60 frames  median   7.94  mean   7.92  p95   8.44  max    8.59  sum    475.1
+w4_rf_idle     60 frames  median  11.73  mean  11.77  p95  12.26  max   12.39  sum    705.9
+w5_load_st     13 frames  median  15.15  mean  38.95  p95  73.89  max  266.06  sum    506.4
+w6_st_idle     60 frames  median  15.53  mean  15.67  p95  16.09  max   19.85  sum    940.1
+w7_cn_turn     60 frames  median  15.17  mean  15.22  p95  15.55  max   19.61  sum    913.0
+w8_dd_idle     60 frames  median  16.16  mean  16.17  p95  17.64  max   51.05  sum    970.1
+# only the top half rasterised
+w1_mo_video   100 frames  median   5.96  mean   6.62  p95   7.98  max   12.09  sum    661.7
+w2_mo_idle     60 frames  median   5.99  mean   6.90  p95   9.56  max   11.31  sum    414.0
+w3_fe_turn     60 frames  median  10.70  mean  10.68  p95  11.38  max   11.66  sum    640.9
+w4_rf_idle     60 frames  median  16.10  mean  15.57  p95  16.68  max   16.98  sum    934.1
+w5_load_st     13 frames  median  16.68  mean  40.47  p95  77.50  max  267.54  sum    526.1
+w6_st_idle     60 frames  median  17.34  mean  17.35  p95  17.97  max   21.54  sum   1041.0
+w7_cn_turn     60 frames  median  17.78  mean  17.81  p95  18.57  max   22.33  sum   1068.6
+w8_dd_idle     60 frames  median  19.35  mean  18.60  p95  20.78  max   51.87  sum   1116.0
+# only the bot half rasterised
+w1_mo_video   100 frames  median   5.96  mean   8.58  p95  13.79  max   14.28  sum    858.1
+w2_mo_idle     60 frames  median   5.99  mean   7.45  p95  11.14  max   13.60  sum    446.9
+w3_fe_turn     60 frames  median  12.53  mean  12.48  p95  13.01  max   13.24  sum    748.7
+w4_rf_idle     60 frames  median  14.02  mean  14.13  p95  14.63  max   18.27  sum    847.7
+w5_load_st     13 frames  median  17.96  mean  41.83  p95  79.54  max  268.32  sum    543.8
+w6_st_idle     60 frames  median  17.95  mean  18.06  p95  18.53  max   22.20  sum   1083.7
+w7_cn_turn     60 frames  median  19.87  mean  20.39  p95  23.11  max   31.45  sum   1223.5
+w8_dd_idle     60 frames  median  27.11  mean  25.95  p95  33.49  max   61.70  sum   1557.1
+# only the left half rasterised
+w1_mo_video   100 frames  median   5.97  mean   8.42  p95  13.06  max   15.70  sum    841.8
+w2_mo_idle     60 frames  median   5.99  mean   8.03  p95  13.31  max   15.03  sum    481.9
+w3_fe_turn     60 frames  median  12.13  mean  12.10  p95  12.64  max   12.95  sum    725.9
+w4_rf_idle     60 frames  median  15.47  mean  15.56  p95  16.06  max   19.71  sum    933.3
+w5_load_st     13 frames  median  16.03  mean  40.60  p95  77.96  max  269.81  sum    527.9
+w6_st_idle     60 frames  median  16.51  mean  16.64  p95  17.12  max   20.79  sum    998.2
+w7_cn_turn     60 frames  median  17.00  mean  17.52  p95  18.36  max   28.71  sum   1051.1
+w8_dd_idle     60 frames  median  22.05  mean  22.28  p95  28.09  max   55.65  sum   1336.8
+# only the right half rasterised
+w1_mo_video   100 frames  median   5.96  mean   6.84  p95   9.00  max   10.53  sum    684.3
+w2_mo_idle     60 frames  median   5.99  mean   6.20  p95   7.06  max    9.91  sum    371.9
+w3_fe_turn     60 frames  median  10.65  mean  10.61  p95  11.46  max   11.61  sum    636.7
+w4_rf_idle     60 frames  median  14.62  mean  14.11  p95  15.21  max   15.47  sum    846.5
+w5_load_st     13 frames  median  18.61  mean  41.72  p95  79.34  max  266.07  sum    542.4
+w6_st_idle     60 frames  median  18.80  mean  18.82  p95  19.45  max   23.00  sum   1129.5
+w7_cn_turn     60 frames  median  22.24  mean  22.17  p95  23.54  max   26.74  sum   1330.1
+w8_dd_idle     60 frames  median  25.81  mean  25.74  p95  31.03  max   56.18  sum   1544.3
