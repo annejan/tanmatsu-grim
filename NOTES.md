@@ -81,9 +81,69 @@ again on demand. Not built.
 
 | Build | What changed | Result |
 |---|---|---|
-| 1 | The sibling's scaffold with the grim engine as the only plugin, TinyGL, the patch, the timed run | see below |
+| 1 (c85ded4) | The sibling's scaffold with the grim engine as the only plugin, TinyGL in the plugin, the patch, the timed run | Ran on the badge at about 12:50: see "First badge test" |
+| 2 | `sqrt()` on the FPU in the plugin (`port/grim_fastmath.h`), the docks before the casino in the timed run, no wait for a key after an error in a timed run | built, not yet on the badge |
+
+## First badge test (build 1, 2026-12-26 about 12:50)
+
+Debug build, engine on core 0, sound and picture on core 1, test pack on
+the card, `out/build1/log.txt` and `profile.bin` (not in git).
+
+Memory (PSRAM, bytes):
+
+| When | Free | Largest block |
+|---|---|---|
+| Before ScummVM (BSP up, two panel framebuffers, the 3456 KB plugin area in .bss) | 28,368,232 | 28,311,552 |
+| Engine's first turn (plugin loaded, backend buffers) | 27,068,084 | 26,738,688 |
+| Lowest in the run (office, then the casino loaded and played) | 7,919,780 | - |
+| Casino, steady | about 9,000,000 | - |
+
+So the engine had 27.07 MB and used 19.15 MB at most, where the 32-bit PC
+build counted 22.24 MB at the same point (casino, first visit, loading).
+Round 3's highest figure plus 1 MB is 23.65 MB: it fits, with 3.4 MB to
+spare by the PC's count and about 6.5 MB by the badge's. Internal RAM fell
+from 323 KB to 46 KB free at the start and stayed there: allocations under
+128 bytes go to internal RAM first (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL).
+
+Speed, turns of the engine's main loop a second (every turn drew a picture):
+
+| Phase | Turns a second | Worst turn |
+|---|---|---|
+| Casino, idle, 12 s | 3.90 | 598 ms |
+| Casino, Manny turning, 6 s | 4.28 | 336 ms |
+| Docks | not measured | |
+
+The casino took 9.2 s to load. After Manny's turn the game left the casino
+by itself for a set that is not in the test pack ("Could not find scene
+file ci.set"), so the run ended before the docks. The app then waited for a
+key; `badge_recover` brought the launcher back.
+
+256 ms a turn for the casino's 21.07 million PC instructions is 12.2 ms a
+million: twice the 5.6 the scout took as central, and above its pessimistic
+10. The profile of core 0 in the casino (1000 samples a second) says why:
+
+| Share | Where |
+|---|---|
+| 20.7% | `sqrt`: the double-precision function, in software (TinyGL's lighting and `Vector3::normalize`) |
+| 2.5% | `__truncdfsf2`: double to float, same cause |
+| 11.6% | `vPortClearInterruptMaskFromISR`: a sample that had to wait for interrupts to come back on (critical sections: the heap) |
+| 11.2% | `esp_cpu_wait_for_intr`: the core idle, the engine waiting for something |
+| 4.4% | addresses the tool does not know |
+| about 5% | the triangle rasteriser (`fillTriangle`, `putPixelTexture`) |
+| about 12% | TinyGL in front of it: lighting, the op list, draw calls and their state |
+| 1.9% | VIMA sound decoding |
+
+So the rasteriser is a small part: a second core for it alone gains little.
+The first gains are sqrt on the FPU (build 2), then what the engine waits
+for and the heap calls each frame.
+
 
 ## Lessons for the skill
+
+- `sqrt()` on a float in C++ code that includes only `<math.h>` is the double function: software on the P4 (single-precision FPU). It was 21% of the engine's core in Grim Fandango's casino, with `__truncdfsf2` beside it. Look for `sqrt`, `__truncdfsf2`, `__extendsfdf2`, `__muldf3` in the first profile of any 3D engine. Fix without touching upstream: a force-included header with `#define sqrt(x) __builtin_sqrtf(x)` and `-fno-math-errno`. Source: port/grim_fastmath.h, NOTES.md "First badge test". Badge: yes (the profile; the fix is not yet measured). Belongs: symptoms/6-slow.md.
+- The scout's rate from PC instructions to P4 time was off by more than two: 12.2 ms a million measured for a float-heavy engine against 5.6 assumed (PicoDrive: 4.0, integer code in internal RAM). Soft double maths and waits do not show in an instruction count. Source: NOTES.md "First badge test". Badge: yes. Belongs: choosing.md.
+- An app that shows an error and waits for a key hangs a timed run: with the test trigger set, restart to the launcher instead. `badge_recover` with the build's ELF brought the launcher back. Source: main/main.c (fatal_message). Badge: yes. Belongs: tanmatsu unattended.md.
+- The badge's heap needed 3 MB less than the 32-bit PC count for the same scene (19.15 against 22.24 MB): glibc's 16-byte minimum chunk and the harness's 4 bytes a block against TLSF, and blocks under 128 bytes in internal RAM. A 32-bit PC heap figure is an upper bound. Source: NOTES.md "First badge test". Badge: yes. Belongs: storage-memory.md.
 
 - To find what grows in a long run on the PC: keep every live block with its call stack (`backtrace()`, 8 addresses) in the malloc wrapper, dump the live bytes per stack at the same place in the game twice, and subtract. One 73 s run named the three causes that a peak figure could not. Source: scout/hook.cpp (hdAdd, hdDump), scout/heapdiff.py. Badge: no. Belongs: diagnostics.md, "Test on the host first".
 - TinyGL's triangle rasteriser is 1.86 MB of RV32 code at -O2 (every option is a template argument): in the app it made a 4.47 MB binary, over the 3200K limit. In the plugin the app is 2.25 MB (35 pages) and the plugin 3.24 MB. Source: components/scummvm/CMakeLists.txt (tinygl_srcs), build.log of c85ded4. Badge: no. Belongs: scaffold/size-and-make.md.

@@ -28,16 +28,17 @@ struct Phase {
     const char *lua;
 };
 
+// The docks first: in build 1 the game left the casino by itself after
+// Manny had turned (to a set that the test pack does not hold).
 const Phase kPhases[] = {
     {"office", 15000, kNone, nullptr},
-    {"load_cn", 3000, kLua, "start_script(function() cn:switch_to_set() manny:put_in_set(cn) manny:setpos(0,0,0) end)"},
-    {"idle_cn", 12000, kNone, nullptr},
-    {"turn_cn", 6000, kLeftDown, nullptr},
-    {"still_cn", 10000, kLeftUp, nullptr},
     {"load_dd", 3000, kLua, "start_script(function() dd:switch_to_set() manny:put_in_set(dd) manny:setpos(0,0,0) end)"},
     {"idle_dd", 12000, kNone, nullptr},
     {"turn_dd", 6000, kLeftDown, nullptr},
-    {"still_dd", 10000, kLeftUp, nullptr},
+    {"still_dd", 4000, kLeftUp, nullptr},
+    {"load_cn", 3000, kLua, "start_script(function() cn:switch_to_set() manny:put_in_set(cn) manny:setpos(0,0,0) end)"},
+    {"idle_cn", 12000, kNone, nullptr},
+    {"turn_cn", 6000, kLeftDown, nullptr},
     {"end", 0, kQuit, nullptr},
 };
 

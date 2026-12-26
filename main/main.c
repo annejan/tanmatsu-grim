@@ -83,6 +83,13 @@ static void show_screen(const char* message, const char* footer) {
 static void fatal_message(const char* message) {
     ESP_LOGE(TAG, "%s", message);
     show_screen(message, "Press any key to return to the launcher");
+    if (getenv("GRIM_TEST") != NULL) {
+        // A timed run: nobody is there to press a key.
+#ifndef SCUMMVM_RELEASE
+        sdlog_stop();
+#endif
+        bsp_device_restart_to_launcher();
+    }
 
     QueueHandle_t queue = NULL;
     if (bsp_input_get_queue(&queue) == ESP_OK) {
