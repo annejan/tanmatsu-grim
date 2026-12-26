@@ -86,6 +86,78 @@ again on demand. Not built.
 | 3 (ffa8fd9) | Float constants and float maths in the plugin (`-fsingle-precision-constant`, `sin` to `sinf` and so on), jump tables back on (`-fjump-tables -ftree-switch-conversion` against ESP-IDF's default), the kit's tick profiler, a count of heap calls a turn | built, never ran: the badge hung under another port |
 | 4 (28d7007) | List nodes of TinyGL's draw calls and dirty rectangles from a pool (`GRIM_NODE_POOL` in `port/grim_fastmath.h`) | PC: 3021 heap calls a frame in the casino become 385. Its plugin is in the card staging |
 | 5 (87d4f3e) | The picture on a second thread (`GRIM_ASYNC`, `scout/apply-cuts9.py`): `flipBuffer()` hands the compare, the rasteriser and the copy to the screen to a worker on core 1; the timed run measures docks and casino with and without | PC: 2258 frames of the seven-set tour identical to the same work done in turn |
+| 6 (6e5f661) | Matrix inverse in single precision; time of the present job and of the wait for it in each line | Badge 14:19: docks, one thread, 5.13 turns a second idle and 5.14 turning. At the switch to the worker the engine's task stopped: ESP-IDF's `pthread_self()` asserts in a task that `pthread_create()` did not make |
+| 7 (9ff1ad2) | The app's 3D maths (`math/*.cpp`) with the float flags too, `floor`/`ceil`/`fmod` as float, thread identity from `xTaskGetCurrentTaskHandle()` | not run by itself |
+| 8 (c7dd665) | Timed run with the casino first, degrees turned and the name of the set in each line | Badge 14:31 to 14:33: see "Second badge test" |
+
+## Second badge test (build 8, 2026-12-26 14:31)
+
+`out/build8/log.txt`, `out/build8/tprofile.bin` (not in git). Engine on
+core 0; "2t" phases have the present worker on core 1.
+
+| Phase | Set | Turns a second | Worst turn | Present job a turn | Engine waited for it | Heap calls a turn |
+|---|---|---|---|---|---|---|
+| turn_cn | mo.set | 12.31 | 180 ms | 42.7 ms | - | 242 |
+| idle_cn_2t | mo.set | 30.04 (22 pictures: nothing moved) | 79 ms | 7.5 ms | 2.2 ms | 201 |
+| turn_cn_2t | mo.set | 14.02 | 206 ms | 47.0 ms | 31.0 ms | 237 |
+| idle_dd_2t | dd.set | 6.64 | 1931 ms | 54.8 ms | 30.8 ms | 547 |
+| turn_dd_2t | dd.set | 5.74 | 193 ms | 104.7 ms | 77.1 ms | 367 |
+| idle_dd | dd.set | 6.62 | 248 ms | 65.6 ms | - | 320 |
+| turn_dd | dd.set | 5.40 | 296 ms | 96.7 ms | - | 341 |
+
+- The casino was not measured again. The script's jump into `cn.set`
+  loaded it (8.2 s, 9.11 MB PSRAM free after), and within the next 7
+  turns the game went on to `mo.set` by itself (7.1 s more). Build 1 did
+  stay in the casino (3.90 and 4.28 turns a second then). The next timed
+  run must hold the set, or start from a save made in the casino.
+- Memory: PSRAM free at the first turn 27.07 MB, lowest in the whole run
+  8.33 MB (during casino to `mo`), at the end 9.45 MB with a largest
+  block of 8.91 MB. Internal RAM 43.6 KB free at the lowest. Loading the
+  casino and leaving it fitted.
+- The docks before and after, one thread: not measured in build 1; 5.13
+  (build 6) and 6.62 idle, 5.14 and 5.40 turning (build 8 against 6: the
+  app's maths in float).
+- The worker gives little as built: 5.40 to 5.74 turning at the docks,
+  6.62 to 6.64 idle. The engine waits 77 of the job's 105 ms: between
+  two frames it has only some 30 ms of work that is not a TinyGL call.
+  Transform, lighting and the making of draw calls (the other half of a
+  turn) stay on core 0 and need the picture's context. To use core 1 for
+  real, the engine's TinyGL calls must go into a queue that core 1 plays
+  (the engine reads state back in `tglGetFloatv`, 11 places, and in
+  `getScreenBoundingBox`: those need an answer without the queue).
+- The three items of the first profile (build 1, casino) against this
+  run's tick profile (docks, one thread, `tools/tphase.py`):
+  `sqrt` 20.7 % is not in the list any more (below 0.3 %);
+  `vPortClearInterruptMaskFromISR` 11.6 % became
+  `vPortExitCriticalMultiCore` 1.6 % idle and under 1.2 % turning, with
+  320 to 570 heap calls a turn against 3021 counted on the PC before
+  the node pool; waiting 11.2 % became under 2 % (the waits in build 1's
+  window were not split by cause; in this run the waits are card reads
+  during loads and, in the 2t phases, the wait for the worker).
+- What is left is flat: the rasteriser about 25 % (`putPixelTexture`,
+  `fillTriangle`, `execute`, texel fetch), `gl_shade_vertex` 6 to 9 %,
+  the compare of draw calls with the last frame about 8 %
+  (`presentBufferDirtyRects`, `operator==`, `memcmp`), the rest of the
+  front end 2 to 4 % a function.
+- Game time against a slow picture: not confirmed. The code takes the
+  clock (frame time in ms to scripts, walking and talk, no cap), but the
+  degrees Manny turned with the key held differ: 272 a second at the
+  docks on one thread (5.40 turns a second), 311 with the worker (5.74),
+  324 in `mo.set` (12.31), 509 there with the worker (14.02). So turning
+  is not a fixed angle a second; whether walking is, was not measured.
+  Speech: the test pack holds no spoken line. Music and effects played;
+  the mixer's worst turn was 3.6 ms.
+- First check by a person (the owner, watching this run of build 8 at
+  about 14:31, the script playing by itself): "Grim Fandango looks and
+  sounds great", and of its speed: "looked sooth enough to me" (smooth
+  enough). That is picture on the panel and sound from the speaker in
+  the start in Manny's office, the casino for a moment, `mo.set` at 12
+  to 14 turns a second and the docks at 5.4 to 6.6. It covers no
+  controls and no played scene.
+- The tick profile file is the ring as it lay in memory: 6000 samples,
+  the newest not last. `tools/tphase.py` puts them in order with the log
+  clock of the profiler's start (`TPHASE_START`). addr2line has no name
+  for libgcc and the ROM; the symbol table has.
 
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
@@ -190,3 +262,7 @@ for and the heap calls each frame.
 
 - A test pack for a game with archive files: log every file the engine opens on the PC, and every file it only asks for by name (an existence check loads nothing, but a missing set picture later crashed the PC build), then write the archives again with only those files. 41 MB instead of 1.3 GB, and the PC build can run on the pack before the badge does. Source: tools/testpack.py, scout/apply-cuts7.py. Badge: no. Belongs: storage-memory.md.
 - Two workers under one parent session share one MCP claim: `badge_status` shows the other worker's claim as "(yours)". The claim does not keep them apart; messages must. Source: badge_status on 2026-12-26 12:10. Badge: yes. Belongs: shared-badge.md.
+- ESP-IDF's `pthread_self()` (and so `pthread_equal(pthread_self(), x)`) asserts in a task that `pthread_create()` did not make, such as a port's main task; mutexes and condition variables work from any task. For "which thread am I" use `xTaskGetCurrentTaskHandle()`. A worker's stack can come from PSRAM with `esp_pthread_cfg_t.stack_alloc_caps`. Source: NOTES.md build 6. Badge: yes. Belongs: the tanmatsu skill, threads.
+- An engine plugin linked with `--just-symbols` takes the app's copy of every template or inline function that the app also holds, whatever flags the plugin was built with: `Math::Vector3d::normalize()` came from the app's `matrix3.cpp` with a call to the double `sqrt`. List them with `nm` on the plugin's ELF (addresses below the plugin area) and give those app files the same flags. Source: NOTES.md build 7. Badge: yes. Belongs: port-game, plugins.
+- Handing only the present (compare, rasterise, copy) to the second core gave 6 % on a TinyGL game, because the engine's next TinyGL call has to wait for it and half of the frame is the front end. Measure "job time" and "time waited for the job" before building more on it. Source: NOTES.md "Second badge test". Badge: yes. Belongs: port-game, speed.
+- A scripted jump into a set can leave the game free to walk out of it: log the name of the set in every line of a timed run. Source: the same. Badge: yes.
