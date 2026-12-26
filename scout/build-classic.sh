@@ -5,7 +5,7 @@
 S=${S:-$HOME/Projects/tanmatsu-scummvm/components/scummvm/scummvm}
 set -e
 objs=""
-for f in engines/grim/grim engines/grim/resource engines/grim/remastered/overlay engines/grim/gfx_tinygl graphics/tinygl/zdirtyrect graphics/tinygl/zblit engines/grim/lab engines/grim/bitmap engines/grim/keyframe engines/grim/movie/movie graphics/tinygl/texelbuffer graphics/tinygl/vertex engines/grim/localize engines/grim/savegame graphics/tinygl/init graphics/tinygl/zmath $EXTRA_FILES; do
+for f in engines/grim/grim engines/grim/resource engines/grim/remastered/overlay engines/grim/gfx_tinygl graphics/tinygl/zdirtyrect graphics/tinygl/zblit engines/grim/lab engines/grim/bitmap engines/grim/keyframe engines/grim/movie/movie graphics/tinygl/texelbuffer graphics/tinygl/vertex engines/grim/localize engines/grim/savegame graphics/tinygl/init graphics/tinygl/zmath engines/grim/imuse/imuse_sndmgr $EXTRA_FILES; do
   mkdir -p patched/obj/$(dirname $f)
   cmd=$(sed -e "s| -o engines/grim/grim.o| -o patched/obj/$f.o|" -e "s|$S/engines/grim/grim.cpp|patched/$f.cpp|" -e 's|-MMD -MF "[^"]*" -MQ "[^"]*" -MP||' cc.cmd)
   sh -c "$cmd -I$S/$(dirname $f)"

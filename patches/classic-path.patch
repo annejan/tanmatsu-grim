@@ -374,6 +374,30 @@ diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
  }
  
  void GrimEngine::setSet(Set *scene) {
+diff -ru -x obj patched.orig/engines/grim/imuse/imuse_sndmgr.cpp patched/engines/grim/imuse/imuse_sndmgr.cpp
+--- patched.orig/engines/grim/imuse/imuse_sndmgr.cpp	2026-12-26 14:44:36.078811776 +0100
++++ patched/engines/grim/imuse/imuse_sndmgr.cpp	2026-12-26 14:44:50.122127968 +0100
+@@ -94,9 +94,18 @@
+ 		sound->freq = data->readUint32LE();
+ 		data->seek(6, SEEK_CUR);
+ 		sound->bits = data->readByte();
+-		data->seek(5, SEEK_CUR);
+-		sound->region[0].length = data->readUint32LE();
++		data->seek(1, SEEK_CUR);
++		// scout: the chunks after "fmt " up to "data" (the remaster has a LIST chunk here)
+ 		headerSize = 44;
++		for (;;) {
++			uint32 chunk = data->readUint32BE();
++			uint32 size = data->readUint32LE();
++			if (chunk == MKTAG('d','a','t','a') || data->eos() || data->err()) {
++				sound->region[0].length = size;
++				break;
++			}
++			data->seek(size + (size & 1), SEEK_CUR);
++		}
+ 	} else if (tag == MKTAG('i','M','U','S')) {
+ 		int32 size = 0;
+ 		int32 headerStart = data->pos();
 diff -ru -x obj patched.orig/engines/grim/keyframe.cpp patched/engines/grim/keyframe.cpp
 --- patched.orig/engines/grim/keyframe.cpp	2026-12-26 04:06:29.172077504 +0100
 +++ patched/engines/grim/keyframe.cpp	2026-12-26 04:48:04.635396198 +0100

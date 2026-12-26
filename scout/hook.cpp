@@ -33,6 +33,7 @@
 #include "common/system.h"
 #include "graphics/surface.h"
 #include "engines/grim/grim.h"
+#include "engines/grim/actor.h"
 #include "engines/engine.h"
 #include "common/error.h"
 
@@ -363,6 +364,12 @@ void endOfFrame() {
 		free(probe);
 		c = readCount();
 	}
+	static int yawLog = -1;
+	if (yawLog < 0) yawLog = getenv("GRIM_YAWLOG") ? 1 : 0;
+	if (yawLog && g_log && Grim::g_grim && Grim::g_grim->getSelectedActor())
+		fprintf(g_log, "yaw %u %.2f %d %.5f %.5f\n", (unsigned)g_system->getMillis(), Grim::g_grim->getSelectedActor()->getYaw().getDegrees(),
+		        (int)Grim::g_grim->getSelectedActor()->isTalking(), Grim::g_grim->getSelectedActor()->getPos().x(),
+		        Grim::g_grim->getSelectedActor()->getPos().y());
 	g_lastCount = c;
 	g_frame++;
 	g_scoutFrame = g_frame;
@@ -382,6 +389,13 @@ void endOfFrame() {
 			e.key.keysym.sym = (SDL_Keycode)strtol(l.arg.c_str(), nullptr, 0);
 			e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
 			g_pending.push_back(e);
+		} else if (l.cmd == "pos") {
+			// where the player's actor is and where it looks, with the game's clock
+			Grim::Actor *act = Grim::g_grim ? Grim::g_grim->getSelectedActor() : nullptr;
+			if (act && g_log)
+				fprintf(g_log, "pos %ld ms %u x %.4f y %.4f z %.4f yaw %.2f talking %d %s\n", g_frame, (unsigned)g_system->getMillis(),
+				        act->getPos().x(), act->getPos().y(), act->getPos().z(), act->getYaw().getDegrees(),
+				        (int)act->isTalking(), l.arg.c_str());
 		} else if (l.cmd == "lua") {
 			if (Grim::g_grim)
 				Grim::g_grim->debugLua(Common::String(l.arg.c_str()));
