@@ -1,0 +1,1637 @@
+diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap.cpp
+--- patched.orig/engines/grim/bitmap.cpp	2026-12-26 03:24:49.640232797 +0100
++++ patched/engines/grim/bitmap.cpp	2026-12-26 04:48:04.634968172 +0100
+@@ -1,3 +1,6 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
++#include <string.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -31,6 +34,9 @@
+ 
+ namespace Grim {
+ 
++bool scoutPreHalve(Graphics::Surface &s, int x0, int y0, bool plain); // in gfx_tinygl.cpp
++extern bool g_scoutPreHalved;
++
+ static bool decompress_codec3(const char *compressed, char *result, int maxBytes);
+ 
+ Common::HashMap<Common::String, BitmapData *> *BitmapData::_bitmaps = nullptr;
+@@ -136,6 +142,7 @@
+ 	_hasTransparency = false;
+ 
+ 	_data = new Graphics::Surface[_numImages];
++	bool preHalved = false;
+ 	data->seek(0x80, SEEK_SET);
+ 	for (int i = 0; i < _numImages; i++) {
+ 		data->seek(8, SEEK_CUR);
+@@ -153,6 +160,8 @@
+ 				warning(".. when loading image %s.", _fname.c_str());
+ 		} else
+ 			Debug::error(Debug::Bitmaps, "Unknown image codec in BitmapData ctor!");
++		if (getenv("GRIM_ONEBM")) // scout: halve this image before the next one is unpacked
++			preHalved = scoutPreHalve(_data[i], _x, _y, _format != 1);
+ 
+ #ifdef SCUMM_BIG_ENDIAN
+ 		uint16 *d = (uint16 *)_data[i].getPixels();
+@@ -167,7 +176,9 @@
+ 	_numTex = 0;
+ 	_texIds = nullptr;
+ 
++	g_scoutPreHalved = preHalved;
+ 	g_driver->createBitmap(this);
++	g_scoutPreHalved = false;
+ 	return true;
+ }
+ 
+diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gfx_tinygl.cpp
+--- patched.orig/engines/grim/gfx_tinygl.cpp	2026-12-26 03:24:49.621232460 +0100
++++ patched/engines/grim/gfx_tinygl.cpp	2026-12-26 05:31:38.863897274 +0100
+@@ -19,6 +19,7 @@
+  *
+  */
+ 
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
+ #include "common/config-manager.h"
+ #include "common/endian.h"
+ #include "common/system.h"
+@@ -41,8 +42,73 @@
+ #include "engines/grim/set.h"
+ #include "engines/grim/emi/modelemi.h"
+ 
++namespace TinyGL {
++struct ScoutPalTex { const byte *idx; const byte *colors; bool alpha; };
++extern ScoutPalTex g_scoutPalTex;
++}
++
+ namespace Grim {
+ 
++// scout: render at 640/div x 480/div. Game coordinates stay 640x480.
++static int s_div = 1;      // GRIM_DIV
++static int s_shift = 0;
++static bool s_nearest = false; // GRIM_NEAREST
++static bool s_lean = false;    // GRIM_LEAN: one 16-bit copy of each bitmap
++
++// Halve a 16-bit surface that sits at game position (x0, y0), so that the samples
++// line up with the half-size screen grid. plain: one sample (z values, movie frames).
++// Otherwise a box filter; with useKey the result is key when three or four of the four are key.
++bool g_scoutPreHalved = false;
++static void scoutHalve(const Graphics::Surface &src, int x0, int y0, Graphics::Surface &dst, uint32 key, bool useKey, bool plain);
++
++// Called by the bitmap loader after each image: halve it in place. False when the render is at full size.
++bool scoutPreHalve(Graphics::Surface &s, int x0, int y0, bool plain) {
++	if (s_div != 2 || s.format.bytesPerPixel != 2)
++		return false;
++	Graphics::Surface small;
++	scoutHalve(s, x0, y0, small, s.format.ARGBToColor(0, 255, 0, 255), !plain, plain);
++	s.free();
++	s = small;
++	return true;
++}
++
++static void scoutHalve(const Graphics::Surface &src, int x0, int y0, Graphics::Surface &dst, uint32 key, bool useKey, bool plain) {
++	assert(src.format.bytesPerPixel == 2);
++	int dw = ((x0 + src.w + 1) >> 1) - (x0 >> 1);
++	int dh = ((y0 + src.h + 1) >> 1) - (y0 >> 1);
++	dst.create(dw, dh, src.format);
++	for (int dy = 0; dy < dh; dy++) {
++		int sy = 2 * ((y0 >> 1) + dy) - y0;
++		int sya = CLIP<int>(sy, 0, src.h - 1), syb = CLIP<int>(sy + 1, 0, src.h - 1);
++		const uint16 *ra = (const uint16 *)src.getBasePtr(0, sya);
++		const uint16 *rb = (const uint16 *)src.getBasePtr(0, syb);
++		uint16 *d = (uint16 *)dst.getBasePtr(0, dy);
++		for (int dx = 0; dx < dw; dx++) {
++			int sx = 2 * ((x0 >> 1) + dx) - x0;
++			int sxa = CLIP<int>(sx, 0, src.w - 1), sxb = CLIP<int>(sx + 1, 0, src.w - 1);
++			if (plain) {
++				d[dx] = ra[sxa];
++				continue;
++			}
++			uint16 p[4] = { ra[sxa], ra[sxb], rb[sxa], rb[sxb] };
++			uint r = 0, g = 0, b = 0, n = 0;
++			for (int i = 0; i < 4; i++) {
++				if (useKey && p[i] == key)
++					continue;
++				r += p[i] >> 11; g += (p[i] >> 5) & 63; b += p[i] & 31; n++;
++			}
++			if (n < 2) { // useKey: three or four of the four are key
++				d[dx] = (uint16)key;
++				continue;
++			}
++			uint16 v = ((r / n) << 11) | ((g / n) << 5) | (b / n);
++			if (useKey && v == key)
++				v ^= 1;
++			d[dx] = v;
++		}
++	}
++}
++
+ GfxBase *CreateGfxTinyGL() {
+ 	return new GfxTinyGL();
+ }
+@@ -86,10 +152,15 @@
+ 
+ 	_pixelFormat = g_system->getScreenFormat();
+ 	debug(2, "INFO: TinyGL front buffer pixel format: %s", _pixelFormat.toString().c_str());
+-	TinyGL::createContext(screenW, screenH, _pixelFormat, 256, true, ConfMan.getBool("dirtyrects"));
++	s_div = _gameWidth / screenW; // scout
++	s_shift = (s_div == 2) ? 1 : 0;
++	s_nearest = getenv("GRIM_NEAREST") != nullptr;
++	s_lean = getenv("GRIM_LEAN") != nullptr;
++	uint32 dcmem = getenv("GRIM_DCMEM") ? atoi(getenv("GRIM_DCMEM")) * 1024 : 5 * 1024 * 1024;
++	TinyGL::createContext(screenW, screenH, _pixelFormat, 256, true, ConfMan.getBool("dirtyrects"), dcmem);
+ 
+ 	_storedDisplay = new Graphics::Surface;
+-	_storedDisplay->create(_gameWidth, _gameHeight, _pixelFormat);
++	_storedDisplay->create(screenW, screenH, _pixelFormat);
+ 
+ 	_currentShadowArray = nullptr;
+ 	tglViewport(0, 0, _screenWidth, _screenHeight);
+@@ -902,17 +973,33 @@
+ 	tglDisable(TGL_LIGHT0 + lightId);
+ }
+ 
++// scout: the save game reads the pixels of its screenshot back
++static bool scoutKeepPixels(BitmapData *b) { return b->_fname == "screenshot"; }
++
+ void GfxTinyGL::createBitmap(BitmapData *bitmap) {
+ 	TinyGL::BlitImage **imgs = new TinyGL::BlitImage*[bitmap->_numImages];
+ 	bitmap->_texIds = (void *)imgs;
+ 
+ 	if (bitmap->_format != 1) {
+ 		for (int pic = 0; pic < bitmap->_numImages; pic++) {
++			Graphics::Surface small; // scout
++			const Graphics::Surface *use = &bitmap->getImageData(pic);
++			if (s_div == 2 && !g_scoutPreHalved) {
++				scoutHalve(*use, bitmap->_x, bitmap->_y, small, 0, false, true);
++				use = &small;
++			}
++			if (s_lean) { // 16-bit z values; the blit widens them
++				imgs[pic] = tglGenBlitImage();
++				tglUploadBlitImage(imgs[pic], *use, 0, false, true);
++				small.free();
++				bitmap->_data[pic].free();
++				continue;
++			}
+ 			Graphics::Surface buffer;
+-			buffer.create(bitmap->_width, bitmap->_height, Graphics::PixelFormat::createFormatRGBA32());
++			buffer.create(use->w, use->h, Graphics::PixelFormat::createFormatRGBA32());
+ 			uint32 *buf = (uint32 *)buffer.getPixels();
+-			const uint16 *bufPtr = (const uint16 *)(bitmap->getImageData(pic).getPixels());
+-			for (int i = 0; i < (bitmap->_width * bitmap->_height); i++) {
++			const uint16 *bufPtr = (const uint16 *)(use->getPixels());
++			for (int i = 0; i < (use->w * use->h); i++) {
+ 				uint16 val = bufPtr[i];
+ 				// fix the value if it is incorrectly set to the bitmap transparency color
+ 				if (val == 0xf81f) {
+@@ -920,6 +1007,7 @@
+ 				}
+ 				buf[i] = ((uint32)val) * 0x10000 / 100 / (0x10000 - val) << 14;
+ 			}
++			small.free();
+ 			bitmap->_data[pic].free();
+ 			bitmap->_data[pic] = buffer;
+ 			imgs[pic] = tglGenBlitImage();
+@@ -929,9 +1017,21 @@
+ 		for (int i = 0; i < bitmap->_numImages; ++i) {
+ 			imgs[i] = tglGenBlitImage();
+ 			const Graphics::Surface &imageBuffer = bitmap->getImageData(i);
+-			tglUploadBlitImage(imgs[i], imageBuffer, imageBuffer.format.ARGBToColor(0, 255, 0, 255), true);
++			uint32 key = imageBuffer.format.ARGBToColor(0, 255, 0, 255);
++			if (s_div == 2 && imageBuffer.format.bytesPerPixel == 2 && !g_scoutPreHalved) { // scout
++				Graphics::Surface small;
++				scoutHalve(imageBuffer, bitmap->_x, bitmap->_y, small, key, true, false);
++				tglUploadBlitImage(imgs[i], small, key, true);
++				small.free();
++			} else
++			tglUploadBlitImage(imgs[i], imageBuffer, key, true);
++			if (s_lean && !scoutKeepPixels(bitmap))
++				bitmap->_data[i].free();
+ 		}
+ 	}
++	if (s_lean && !scoutKeepPixels(bitmap))
++		for (int i = 0; i < bitmap->_numImages; ++i) // scout: the blit image holds the only copy
++			bitmap->_data[i].free();
+ }
+ 
+ void GfxTinyGL::drawBitmap(const Bitmap *bitmap, int x, int y, uint32 layer) {
+@@ -992,12 +1092,12 @@
+ 			tglEnable(TGL_BLEND);
+ 			tglBlendFunc(TGL_SRC_ALPHA, TGL_ONE_MINUS_SRC_ALPHA);
+ 		}
+-		tglBlit(b[num], x, y);
++		tglBlit(b[num], x >> s_shift, y >> s_shift);
+ 		if (bitmap->getHasTransparency()) {
+ 			tglDisable(TGL_BLEND);
+ 		}
+ 	} else {
+-		tglBlitZBuffer(b[num], x, y);
++		tglBlitZBuffer(b[num], x >> s_shift, y >> s_shift);
+ 	}
+ }
+ 
+@@ -1042,9 +1142,15 @@
+ 		userData[j].width = buf.w;
+ 		userData[j].height = buf.h;
+ 		userData[j].image = tglGenBlitImage();
+-		tglUploadBlitImage(userData[j].image, buf, kKitmapColorkey, true);
+ 		userData[j].x = text->getLineX(j);
+ 		userData[j].y = text->getLineY(j);
++		if (s_div == 2 && buf.format.bytesPerPixel == 2 && buf.w > 0 && buf.h > 0) { // scout
++			Graphics::Surface small;
++			scoutHalve(buf, userData[j].x, userData[j].y, small, kKitmapColorkey, true, false);
++			tglUploadBlitImage(userData[j].image, small, kKitmapColorkey, true);
++			small.free();
++		} else
++		tglUploadBlitImage(userData[j].image, buf, kKitmapColorkey, true);
+ 
+ 		if (g_grim->getGameType() == GType_MONKEY4) {
+ 			userData[j].y -= font->getBaseOffsetY();
+@@ -1063,7 +1169,7 @@
+ 		tglBlendFunc(TGL_SRC_ALPHA, TGL_ONE_MINUS_SRC_ALPHA);
+ 		int numLines = text->getNumLines();
+ 		for (int i = 0; i < numLines; ++i) {
+-			tglBlit(userData[i].image, userData[i].x, userData[i].y);
++			tglBlit(userData[i].image, userData[i].x >> s_shift, userData[i].y >> s_shift);
+ 		}
+ 		tglDisable(TGL_BLEND);
+ 	}
+@@ -1091,10 +1197,17 @@
+ 	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_WRAP_S, TGL_REPEAT);
+ 	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_WRAP_T, TGL_REPEAT);
+ 
+-	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_MAG_FILTER, TGL_LINEAR);
+-	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_MIN_FILTER, TGL_LINEAR);
++	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_MAG_FILTER, s_nearest ? TGL_NEAREST : TGL_LINEAR); // scout
++	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_MIN_FILTER, s_nearest ? TGL_NEAREST : TGL_LINEAR);
+ 
+-	if (cmap != nullptr) { // EMI doesn't have colour-maps
++	if (cmap != nullptr && s_nearest && getenv("GRIM_TEX8")) {
++		// scout: the texel buffer keeps the 8-bit indices and uses the colour map as palette
++		TinyGL::g_scoutPalTex.idx = data;
++		TinyGL::g_scoutPalTex.colors = (const byte *)cmap->_colors;
++		TinyGL::g_scoutPalTex.alpha = texture->_hasAlpha;
++		tglTexImage2D(TGL_TEXTURE_2D, 0, TGL_RGBA, texture->_width, texture->_height, 0, TGL_RGBA, TGL_UNSIGNED_BYTE, data);
++		TinyGL::g_scoutPalTex.idx = nullptr;
++	} else if (cmap != nullptr) { // EMI doesn't have colour-maps
+ 		uint8 *texdata = new uint8[texture->_width * texture->_height * 4];
+ 		uint8 *texdatapos = texdata;
+ 
+@@ -1155,11 +1268,18 @@
+ void GfxTinyGL::prepareMovieFrame(Graphics::Surface *frame) {
+ 	if (_smushImage == nullptr)
+ 		_smushImage = tglGenBlitImage();
++	if (s_div == 2 && frame->format.bytesPerPixel == 2) { // scout
++		Graphics::Surface small;
++		scoutHalve(*frame, 0, 0, small, 0, false, true);
++		tglUploadBlitImage(_smushImage, small, 0, false);
++		small.free();
++		return;
++	}
+ 	tglUploadBlitImage(_smushImage, *frame, 0, false);
+ }
+ 
+ void GfxTinyGL::drawMovieFrame(int offsetX, int offsetY) {
+-	tglBlitFast(_smushImage, offsetX, offsetY);
++	tglBlitFast(_smushImage, offsetX >> s_shift, offsetY >> s_shift);
+ }
+ 
+ void GfxTinyGL::releaseMovieFrame() {
+diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
+--- patched.orig/engines/grim/grim.cpp	2026-12-26 02:39:28.336831662 +0100
++++ patched/engines/grim/grim.cpp	2026-12-26 04:06:29.205295018 +0100
+@@ -1,3 +1,4 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -81,6 +82,8 @@
+ #include "engines/grim/emi/sound/emisound.h"
+ #include "engines/grim/lua/lua.h"
+ 
++namespace TinyGL { void scoutFlush(); }
++
+ namespace Grim {
+ 
+ GrimEngine *g_grim = nullptr;
+@@ -396,10 +399,11 @@
+ 	}
+ 	g_sound = new SoundPlayer();
+ 
+-	if (getGameType() == GType_GRIM && g_grim->isRemastered()) {
++	if (0) { // scout: the remaster's data at the original 640x480
+ 		g_driver = createRenderer(1600, 900);
+ 	} else {
+-		g_driver = createRenderer(640, 480);
++		int div = getenv("GRIM_DIV") ? atoi(getenv("GRIM_DIV")) : 1; // scout
++		g_driver = createRenderer(640 / div, 480 / div);
+ 	}
+ 
+ 	if (getGameType() == GType_MONKEY4 && getGameLanguage() == Common::Language::ZH_TWN) {
+@@ -1527,7 +1531,15 @@
+ }
+ 
+ void GrimEngine::setSet(const char *name) {
++	// scout: before the new set loads, let go of what only the old picture needs
++	bool change = findSet(name) != _currSet;
++	if (change && getenv("GRIM_FREEMOVIE") && g_movie && g_movie->isPlaying() && getMode() != SmushMode)
++		g_movie->stop();
++	if (change && getenv("GRIM_FLUSH") && _softRenderer)
++		TinyGL::scoutFlush();
+ 	setSet(loadSet(name));
++	if (change && getenv("GRIM_FLUSH") && _softRenderer)
++		TinyGL::scoutFlush();
+ }
+ 
+ void GrimEngine::setSet(Set *scene) {
+diff -ru -x obj patched.orig/engines/grim/keyframe.cpp patched/engines/grim/keyframe.cpp
+--- patched.orig/engines/grim/keyframe.cpp	2026-12-26 04:06:29.172077504 +0100
++++ patched/engines/grim/keyframe.cpp	2026-12-26 04:48:04.635396198 +0100
+@@ -1,3 +1,6 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
++#include <string.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -29,6 +32,64 @@
+ 
+ namespace Grim {
+ 
++// scout: a packed node. 14 channels of 32 bits for each entry (frame, flags, pos, pitch, yaw, roll,
++// dpos, dpitch, dyaw, droll). A channel with the same bits in every entry is stored once.
++// Bit-exact: no value changes.
++struct ScoutKf {
++	uint16 mask;      // bit c set: channel c varies
++	uint8 nvar;
++	uint8 idx[14];    // position of a varying channel in an entry
++	uint32 consts[14];
++	uint32 data[1];   // numEntries * nvar
++};
++static bool s_keypack;
++static inline uint32 kfRaw(const ScoutKf *k, int i, int c) {
++	return (k->mask >> c) & 1 ? k->data[i * k->nvar + k->idx[c]] : k->consts[c];
++}
++static inline float kfF(const ScoutKf *k, int i, int c) {
++	uint32 v = kfRaw(k, i, c);
++	float f;
++	memcpy(&f, &v, 4);
++	return f;
++}
++static inline uint32 fbits(float f) {
++	uint32 v;
++	memcpy(&v, &f, 4);
++	return v;
++}
++template<class E> static void *scoutPackNode(E *e, int n) {
++	if (n == 0)
++		return nullptr;
++	uint32 *raw = (uint32 *)malloc(n * 14 * 4);
++	for (int i = 0; i < n; i++) {
++		uint32 *r = raw + i * 14;
++		r[0] = fbits(e[i]._frame); r[1] = (uint32)e[i]._flags;
++		r[2] = fbits(e[i]._pos.x()); r[3] = fbits(e[i]._pos.y()); r[4] = fbits(e[i]._pos.z());
++		r[5] = fbits(e[i]._pitch.getDegrees()); r[6] = fbits(e[i]._yaw.getDegrees()); r[7] = fbits(e[i]._roll.getDegrees());
++		r[8] = fbits(e[i]._dpos.x()); r[9] = fbits(e[i]._dpos.y()); r[10] = fbits(e[i]._dpos.z());
++		r[11] = fbits(e[i]._dpitch.getDegrees()); r[12] = fbits(e[i]._dyaw.getDegrees()); r[13] = fbits(e[i]._droll.getDegrees());
++	}
++	uint16 mask = 0;
++	for (int c = 0; c < 14; c++)
++		for (int i = 1; i < n; i++)
++			if (raw[i * 14 + c] != raw[c]) { mask |= 1 << c; break; }
++	int nvar = 0;
++	uint8 idx[14];
++	for (int c = 0; c < 14; c++)
++		idx[c] = (mask >> c) & 1 ? nvar++ : 0;
++	ScoutKf *k = (ScoutKf *)malloc(sizeof(ScoutKf) + (n * nvar) * 4);
++	k->mask = mask; k->nvar = nvar;
++	memcpy(k->idx, idx, 14);
++	for (int c = 0; c < 14; c++)
++		k->consts[c] = raw[c];
++	for (int i = 0; i < n; i++)
++		for (int c = 0; c < 14; c++)
++			if ((mask >> c) & 1)
++				k->data[i * nvar + idx[c]] = raw[i * 14 + c];
++	free(raw);
++	return k;
++}
++
+ KeyframeAnim::KeyframeAnim(const Common::String &fname, Common::SeekableReadStream *data) :
+ 		Object(), _fname(fname) {
+ 
+@@ -231,6 +292,12 @@
+ 	for (int i = 0; i < _numEntries; i++) {
+ 		_entries[i].loadBinary(data);
+ 	}
++	s_keypack = getenv("GRIM_KEYPACK") != nullptr;
++	if (s_keypack) {
++		void *k = scoutPackNode(_entries, _numEntries);
++		delete[] _entries;
++		_entries = (KeyframeEntry *)k;
++	}
+ }
+ 
+ void KeyframeAnim::KeyframeNode::loadText(TextSplitter &ts) {
+@@ -254,16 +321,53 @@
+ 		_entries[which]._dyaw = dyaw;
+ 		_entries[which]._droll = dr;
+ 	}
++	s_keypack = getenv("GRIM_KEYPACK") != nullptr;
++	if (s_keypack) {
++		void *k = scoutPackNode(_entries, _numEntries);
++		delete[] _entries;
++		_entries = (KeyframeEntry *)k;
++	}
+ }
+ 
+ KeyframeAnim::KeyframeNode::~KeyframeNode() {
+-	delete[] _entries;
++	if (s_keypack)
++		free((void *)_entries);
++	else
++		delete[] _entries;
+ }
+ 
+ void KeyframeAnim::KeyframeNode::animate(ModelNode &node, float frame, float fade, bool useDelta) const {
+ 	if (_numEntries == 0)
+ 		return;
+ 
++	if (s_keypack) { // scout: the same steps on the packed node
++		const ScoutKf *k = (const ScoutKf *)_entries;
++		int lo = 0, hi = _numEntries;
++		while (hi > lo + 1) {
++			int mid = (lo + hi) / 2;
++			if (kfF(k, mid, 0) <= frame)
++				lo = mid;
++			else
++				hi = mid;
++		}
++		float dt = frame - kfF(k, lo, 0);
++		Math::Vector3d pos(kfF(k, lo, 2), kfF(k, lo, 3), kfF(k, lo, 4));
++		Math::Angle pitch = kfF(k, lo, 5);
++		Math::Angle yaw = kfF(k, lo, 6);
++		Math::Angle roll = kfF(k, lo, 7);
++		if (useDelta) {
++			pos += dt * Math::Vector3d(kfF(k, lo, 8), kfF(k, lo, 9), kfF(k, lo, 10));
++			pitch += dt * Math::Angle(kfF(k, lo, 11));
++			yaw += dt * Math::Angle(kfF(k, lo, 12));
++			roll += dt * Math::Angle(kfF(k, lo, 13));
++		}
++		node._animPos += (pos - node._pos) * fade;
++		Math::Quaternion rotQuat = Math::Quaternion::fromEuler(yaw, pitch, roll, Math::EO_ZXY);
++		rotQuat = node._animRot * node._rot.inverse() * rotQuat;
++		node._animRot = node._animRot.slerpQuat(rotQuat, fade);
++		return;
++	}
++
+ 	// Do a binary search for the nearest previous frame
+ 	// Loop invariant: entries_[low].frame_ <= frame < entries_[high].frame_
+ 	int low = 0, high = _numEntries;
+diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
+--- patched.orig/engines/grim/lab.cpp	2026-12-26 03:24:49.636232726 +0100
++++ patched/engines/grim/lab.cpp	2026-12-26 12:03:33.185243664 +0100
+@@ -1,3 +1,7 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
++#include <string.h>
++#include <ctype.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -72,6 +76,33 @@
+ 	return result;
+ }
+ 
++struct ScoutRec { uint32 name, offset, len; };
++struct ScoutTable {
++	char *names; ScoutRec *recs; uint32 count;
++	int find(const char *n) const {
++		int lo = 0, hi = (int)count - 1;
++		while (lo <= hi) {
++			int mid = (lo + hi) / 2;
++			int c = strcmp(names + recs[mid].name, n);
++			if (c == 0) return mid;
++			if (c < 0) lo = mid + 1; else hi = mid - 1;
++		}
++		return -1;
++	}
++};
++static struct { const void *lab; ScoutTable *table; } s_tables[64];
++static int s_numTables;
++static const char *s_sortNames;
++static int scoutCmp(const void *x, const void *y) {
++	return strcmp(s_sortNames + ((const ScoutRec *)x)->name, s_sortNames + ((const ScoutRec *)y)->name);
++}
++static ScoutTable *scoutTable(const Lab *l) {
++	for (int i = 0; i < s_numTables; i++)
++		if (s_tables[i].lab == l)
++			return s_tables[i].table;
++	return nullptr;
++}
++
+ void Lab::parseGrimFileTable(Common::File *file) {
+ 	uint32 entryCount = file->readUint32LE();
+ 	uint32 stringTableSize = file->readUint32LE();
+@@ -80,28 +111,41 @@
+ 	file->seek(16 * (entryCount + 1));
+ 	file->read(stringTable, stringTableSize);
+ 	file->seek(16);
++	for (uint32 i = 0; i < stringTableSize; i++)
++		stringTable[i] = tolower(stringTable[i]);
+ 
+-	int32 filesize = file->size();
+-
++	bool oneLang = getenv("GRIM_ONELANG") != nullptr;
++	ScoutRec *recs = (ScoutRec *)malloc(entryCount * sizeof(ScoutRec));
++	uint32 n = 0, nameBytes = 0;
+ 	for (uint32 i = 0; i < entryCount; i++) {
+-		int fnameOffset = file->readUint32LE();
+-		int start = file->readUint32LE();
+-		int size = file->readUint32LE();
++		uint32 fnameOffset = file->readUint32LE();
++		uint32 start = file->readUint32LE();
++		uint32 size = file->readUint32LE();
+ 		file->readUint32LE();
+-
+-		Common::String fname = stringTable + fnameOffset;
+-		fname.toLowercase();
+-
+-		if (start + size > filesize)
+-			error("File \"%s\" past the end of lab \"%s\". Your game files may be corrupt.",
+-					fname.c_str(), _labFileName.toString(Common::Path::kNativeSeparator).c_str());
+-
+-		Common::Path path(fname, Common::Path::kNoSeparator);
+-		LabEntry *entry = new LabEntry(path, start, size, this);
+-		_entries[path] = LabEntryPtr(entry);
++		const char *fn = stringTable + fnameOffset;
++		if (oneLang && fn[0] && fn[1] && fn[2] == '_' && (!strncmp(fn, "de", 2) || !strncmp(fn, "es", 2) || !strncmp(fn, "fr", 2) || !strncmp(fn, "it", 2) || !strncmp(fn, "pt", 2)))
++			continue;
++		recs[n].name = fnameOffset; recs[n].offset = start; recs[n].len = size;
++		nameBytes += strlen(fn) + 1;
++		n++;
++	}
++	ScoutTable *t = new ScoutTable;
++	t->names = (char *)malloc(nameBytes);
++	uint32 pos = 0;
++	for (uint32 i = 0; i < n; i++) {
++		uint32 l = strlen(stringTable + recs[i].name) + 1;
++		memcpy(t->names + pos, stringTable + recs[i].name, l);
++		recs[i].name = pos;
++		pos += l;
+ 	}
+-
+ 	delete[] stringTable;
++	s_sortNames = t->names;
++	qsort(recs, n, sizeof(ScoutRec), scoutCmp);
++	t->recs = (ScoutRec *)realloc(recs, (n ? n : 1) * sizeof(ScoutRec));
++	t->count = n;
++	assert(s_numTables < 64);
++	s_tables[s_numTables].lab = this;
++	s_tables[s_numTables++].table = t;
+ }
+ 
+ void Lab::parseMonkey4FileTable(Common::File *file) {
+@@ -143,43 +187,92 @@
+ 	delete[] stringTable;
+ }
+ 
++static Common::String scoutName(const Common::Path &path) {
++	Common::String n = path.toString('/');
++	n.toLowercase();
++	return n;
++}
++
++// scout: which files are used, for the test pack
++static void scoutOpenLog(const Common::Path &lab, const Common::Path &path, uint32 offset, uint32 len) {
++	static FILE *log = nullptr;
++	static int on = -1;
++	if (on < 0) {
++		const char *e = getenv("GRIM_OPENLOG");
++		on = e ? 1 : 0;
++		if (e)
++			log = fopen(e, "w");
++	}
++	if (log) {
++		fprintf(log, "%s\t%s\t%u\t%u\n", lab.toString().c_str(), path.toString().c_str(), (unsigned)offset, (unsigned)len);
++		fflush(log);
++	}
++}
++
+ bool Lab::hasFile(const Common::Path &path) const {
++	if (ScoutTable *t = scoutTable(this)) {
++		bool found = t->find(scoutName(path).c_str()) >= 0;
++		if (found)
++			scoutOpenLog(_labFileName, path, 0, 0);
++		return found;
++	}
+ 	return _entries.contains(path);
+ }
+ 
+ int Lab::listMembers(Common::ArchiveMemberList &list) const {
+ 	int count = 0;
+-
++	if (ScoutTable *t = scoutTable(this)) {
++		for (uint32 i = 0; i < t->count; i++) {
++			Common::Path p(t->names + t->recs[i].name, Common::Path::kNoSeparator);
++			list.push_back(Common::ArchiveMemberPtr(new LabEntry(p, t->recs[i].offset, t->recs[i].len, const_cast<Lab *>(this))));
++			++count;
++		}
++		return count;
++	}
+ 	for (LabMap::const_iterator i = _entries.begin(); i != _entries.end(); ++i) {
+ 		list.push_back(Common::ArchiveMemberList::value_type(i->_value));
+ 		++count;
+ 	}
+-
+ 	return count;
+ }
+ 
+ const Common::ArchiveMemberPtr Lab::getMember(const Common::Path &path) const {
++	if (ScoutTable *t = scoutTable(this)) {
++		int i = t->find(scoutName(path).c_str());
++		if (i < 0)
++			return Common::ArchiveMemberPtr();
++		Common::Path p(t->names + t->recs[i].name, Common::Path::kNoSeparator);
++		return Common::ArchiveMemberPtr(new LabEntry(p, t->recs[i].offset, t->recs[i].len, const_cast<Lab *>(this)));
++	}
+ 	if (!_entries.contains(path))
+ 		return Common::ArchiveMemberPtr();
+-
+ 	return _entries[path];
+ }
+ 
+ Common::SeekableReadStream *Lab::createReadStreamForMember(const Common::Path &path) const {
+-	if (!hasFile(path))
+-		return nullptr;
+-
+-	LabEntryPtr i = _entries[path];
++	uint32 offset, len;
++	if (ScoutTable *t = scoutTable(this)) {
++		int i = t->find(scoutName(path).c_str());
++		if (i < 0)
++			return nullptr;
++		offset = t->recs[i].offset; len = t->recs[i].len;
++	} else {
++		if (!hasFile(path))
++			return nullptr;
++		LabEntryPtr i = _entries[path];
++		offset = i->_offset; len = i->_len;
++	}
+ 
++	scoutOpenLog(_labFileName, path, offset, len);
+ 	if (!_stream) {
+ 		Common::File *file = new Common::File();
+ 		file->open(_labFileName);
+-		return new Common::SeekableSubReadStream(file, i->_offset, i->_offset + i->_len, DisposeAfterUse::YES);
++		return new Common::SeekableSubReadStream(file, offset, offset + len, DisposeAfterUse::YES);
+ 	} else {
+-		byte *data = static_cast<byte*>(malloc(sizeof(byte) * i->_len));
+-		_stream->seek(i->_offset, SEEK_SET);
+-		_stream->read(data, i->_len);
+-		return new Common::MemoryReadStream(data, i->_len, DisposeAfterUse::YES);
++		byte *data = static_cast<byte*>(malloc(sizeof(byte) * len));
++		_stream->seek(offset, SEEK_SET);
++		_stream->read(data, len);
++		return new Common::MemoryReadStream(data, len, DisposeAfterUse::YES);
+ 	}
+ }
+ 
+diff -ru -x obj patched.orig/engines/grim/localize.cpp patched/engines/grim/localize.cpp
+--- patched.orig/engines/grim/localize.cpp	2026-12-26 05:16:54.431616825 +0100
++++ patched/engines/grim/localize.cpp	2026-12-26 05:18:21.818068853 +0100
+@@ -19,6 +19,7 @@
+  *
+  */
+ 
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
+ #include "common/file.h"
+ #include "common/str.h"
+ #include "common/endian.h"
+@@ -32,6 +33,106 @@
+ 
+ Localizer *g_localizer = nullptr;
+ 
++// scout: the subtitle table as an index into the file
++struct ScoutSub { uint32 hash, keyOff, valOff; uint16 valLen; uint8 keyLen, pad; };
++static ScoutSub *s_sub;
++static uint32 s_subCount;
++static Common::SeekableReadStream *s_subFile;
++static uint32 scoutHash(const char *p, uint32 n) {
++	uint32 h = 2166136261u;
++	for (uint32 i = 0; i < n; i++)
++		h = (h ^ (byte)p[i]) * 16777619u;
++	return h;
++}
++static int scoutSubCmp(const void *a, const void *b) {
++	const ScoutSub *x = (const ScoutSub *)a, *y = (const ScoutSub *)b;
++	if (x->hash != y->hash)
++		return x->hash < y->hash ? -1 : 1;
++	return x->keyOff < y->keyOff ? -1 : (x->keyOff > y->keyOff ? 1 : 0);
++}
++static bool scoutDelim(char c) { return c == '\t' || c == '\n'; }
++static bool s_subCheck;
++// the last line with this key wins, as in the map
++static bool scoutLookup(const char *k, uint32 n, Common::String &out) {
++	uint32 h = scoutHash(k, n);
++	int lo = 0, hi = (int)s_subCount - 1, found = -1;
++	while (lo <= hi) {
++		int mid = (lo + hi) / 2;
++		if (s_sub[mid].hash < h)
++			lo = mid + 1;
++		else
++			hi = mid - 1;
++	}
++	char key[256];
++	for (uint32 i = lo; i < s_subCount && s_sub[i].hash == h; i++) {
++		if (s_sub[i].keyLen != n)
++			continue;
++		s_subFile->seek(s_sub[i].keyOff);
++		s_subFile->read(key, n);
++		if (!memcmp(key, k, n))
++			found = i;
++	}
++	if (found < 0)
++		return false;
++	char *buf = new char[s_sub[found].valLen + 1];
++	s_subFile->seek(s_sub[found].valOff);
++	s_subFile->read(buf, s_sub[found].valLen);
++	out = Common::String(buf, s_sub[found].valLen);
++	delete[] buf;
++	return true;
++}
++// The same walk as parseRemasteredData(): tokens between tabs and line ends, a key is trimmed,
++// an empty key or one that starts with '#' is skipped, the next token is the text.
++static void scoutBuildSubs(const char *data) {
++	uint32 len = strlen(data), cap = 0, pos = 0;
++	// a new Localizer is made when the language is set: start again
++	free(s_sub);
++	s_sub = nullptr;
++	s_subCount = 0;
++	delete s_subFile;
++	s_subFile = nullptr;
++	bool haveKey = false;
++	ScoutSub cur;
++	memset(&cur, 0, sizeof(cur));
++	while (true) {
++		while (pos < len && scoutDelim(data[pos]))
++			pos++;
++		if (pos >= len)
++			break;
++		uint32 a = pos;
++		while (pos < len && !scoutDelim(data[pos]))
++			pos++;
++		uint32 b = pos;
++		if (!haveKey) {
++			while (a < b && Common::isSpace(data[a]))
++				a++;
++			while (b > a && Common::isSpace(data[b - 1]))
++				b--;
++			if (b == a || data[a] == '#')
++				continue;
++			if (b - a > 255)
++				error("scout: subtitle key too long");
++			cur.hash = scoutHash(data + a, b - a);
++			cur.keyOff = a;
++			cur.keyLen = b - a;
++			haveKey = true;
++		} else {
++			if (b - a > 65535)
++				error("scout: subtitle text too long");
++			cur.valOff = a;
++			cur.valLen = b - a;
++			if (s_subCount == cap) {
++				cap = cap ? cap * 2 : 4096;
++				s_sub = (ScoutSub *)realloc(s_sub, cap * sizeof(ScoutSub));
++			}
++			s_sub[s_subCount++] = cur;
++			haveKey = false;
++		}
++	}
++	s_sub = (ScoutSub *)realloc(s_sub, s_subCount * sizeof(ScoutSub));
++	qsort(s_sub, s_subCount, sizeof(ScoutSub), scoutSubCmp);
++}
++
+ Localizer::Localizer() {
+ 	// To avoid too wide lines further below, we just name these here.
+ 	bool isAnyDemo = g_grim->getGameFlags() & ADGF_DEMO;
+@@ -77,6 +178,24 @@
+ 	delete f;
+ 
+ 	if (g_grim->isRemastered()) {
++		if (getenv("GRIM_SUBTAB")) {
++			scoutBuildSubs(data);
++			s_subFile = g_resourceloader->openNewStreamFile(filename);
++			if (getenv("GRIM_SUBCHECK")) {
++				// both forms, and every entry of the map looked up through the index
++				s_subCheck = true;
++				parseRemasteredData(Common::String(data));
++				uint32 bad = 0, n = 0;
++				for (Common::StringMap::iterator it = _entries.begin(); it != _entries.end(); it++, n++) {
++					Common::String r;
++					if (!scoutLookup(it->_key.c_str(), it->_key.size(), r) || r != it->_value)
++						bad++;
++				}
++				warning("subcheck: %u map entries, %u index lines, %u differ", n, s_subCount, bad);
++			}
++			delete[] data;
++			return;
++		}
+ 		parseRemasteredData(Common::String(data));
+ 		delete[] data;
+ 		return;
+@@ -191,6 +310,12 @@
+ 	if (str[0] != '/' || str[0] == 0 || !(slash2 = strchr(str + 1, '/')))
+ 		return str;
+ 
++	if (s_sub && !s_subCheck) {
++		Common::String r;
++		if (scoutLookup(str + 1, slash2 - str - 1, r))
++			return r;
++		return slash2 + 1;
++	}
+ 	Common::String key(str + 1, slash2 - str - 1);
+ 	Common::StringMap::iterator it = _entries.find(key);
+ 	if (it != _entries.end()) {
+diff -ru -x obj patched.orig/engines/grim/movie/movie.cpp patched/engines/grim/movie/movie.cpp
+--- patched.orig/engines/grim/movie/movie.cpp	2026-12-26 04:06:29.167077421 +0100
++++ patched/engines/grim/movie/movie.cpp	2026-12-26 04:48:04.634650535 +0100
+@@ -1,3 +1,6 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
++#include <string.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -99,6 +102,14 @@
+ 			g_grim->setMode(GrimEngine::NormalMode);
+ 		}
+ 		_videoPause = true;
++		if (getenv("GRIM_FREEMOVIE") && _videoDecoder && _videoDecoder->isVideoLoaded()) {
++			// scout: a finished movie is not drawn again; give its buffers back now
++			_videoDecoder->close();
++			_internalSurface = nullptr;
++			_internalPalette = nullptr;
++			if (_externalSurface)
++				_externalSurface->free();
++		}
+ 		return false;
+ 	}
+ 
+diff -ru -x obj patched.orig/engines/grim/remastered/overlay.cpp patched/engines/grim/remastered/overlay.cpp
+--- patched.orig/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.336831662 +0100
++++ patched/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.351676059 +0100
+@@ -32,7 +32,7 @@
+ 
+ Overlay::Overlay(const Common::String &filename, Common::SeekableReadStream *data) :
+ 		_x(0), _y(0) {
+-	_material = g_resourceloader->loadMaterial(filename, nullptr, true);
++	_material = nullptr; // scout: no PNG overlays; TinyGL does not draw them
+ }
+ 
+ Overlay::~Overlay() {
+@@ -40,16 +40,15 @@
+ }
+ 
+ void Overlay::draw() {
+-	_material->select();
+-	g_driver->drawOverlay(this);
++
+ }
+ 
+ int Overlay::getWidth() const {
+-	return _material->getData()->_textures[0]->_width;
++	return 16;
+ }
+ 
+ int Overlay::getHeight() const {
+-	return _material->getData()->_textures[0]->_height;
++	return 16;
+ }
+ 
+ }
+diff -ru -x obj patched.orig/engines/grim/resource.cpp patched/engines/grim/resource.cpp
+--- patched.orig/engines/grim/resource.cpp	2026-12-26 02:39:28.336831662 +0100
++++ patched/engines/grim/resource.cpp	2026-12-26 04:06:29.205557403 +0100
+@@ -1,3 +1,6 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
++#include <string.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -142,7 +145,7 @@
+ 
+ 			if (g_grim->isRemastered()) {
+ 				SearchMan.listMatchingMembers(files, "commentary.lab");
+-				SearchMan.listMatchingMembers(files, "images.lab");
++				// scout: images.lab (PNG overlays) is not opened
+ 			}
+ 			// Sort the archives in order to ensure that they are loaded with the correct order
+ 			Common::sort(files.begin(), files.end(), LabListComperator());
+@@ -287,6 +290,12 @@
+ 	Common::Path path(fname, '/');
+ 	path.toLowercase();
+ 
++	static int noCache = -1; // scout
++	if (noCache < 0)
++		noCache = getenv("GRIM_NOCACHE") ? 1 : 0;
++	if (noCache && !fname.hasSuffixIgnoreCase(".ttf"))
++		cache = false;
++
+ 	if (cache) {
+ 		s = getFileFromCache(path);
+ 		if (!s) {
+@@ -390,7 +399,7 @@
+ 				}
+ 			}
+ 
+-			int s = atoi(size.c_str());
++			int s = atoi(size.c_str()) * 480 / 1080; // scout: the HD sizes are for 1080 lines; the picture has 480
+ 			delete stream;
+ 			stream = openNewStreamFile(font.c_str(), true);
+ 			FontTTF *result = new FontTTF();
+@@ -411,7 +420,7 @@
+ 				}
+ 			}
+ 
+-			int s = atoi(size.c_str());
++			int s = atoi(size.c_str()) * 480 / 1080; // scout: the HD sizes are for 1080 lines; the picture has 480
+ 			delete stream;
+ 			stream = openNewStreamFile(font.c_str(), true);
+ 			FontTTF *result = new FontTTF();
+diff -ru -x obj patched.orig/engines/grim/savegame.cpp patched/engines/grim/savegame.cpp
+--- patched.orig/engines/grim/savegame.cpp	2026-12-26 05:31:38.863606720 +0100
++++ patched/engines/grim/savegame.cpp	2026-12-26 05:31:38.863734509 +0100
+@@ -19,6 +19,7 @@
+  *
+  */
+ 
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
+ #include "common/endian.h"
+ #include "common/savefile.h"
+ #include "common/system.h"
+@@ -33,6 +34,34 @@
+ #define SAVEGAME_HEADERTAG  'RSAV'
+ #define SAVEGAME_FOOTERTAG  'ESAV'
+ 
++// scout: sections in pieces
++static int s_stream = -1;
++static const uint32 kScoutWindow = 65536;
++static uint32 s_flushed;   // saving: bytes of this section already in the file
++static int64 s_sizePos;    // saving: where the size of this section goes
++static uint32 s_winLen;    // loading: valid bytes in the buffer
++static uint32 s_left;      // loading: bytes of this section not yet read from the file
++static int64 s_secEnd;     // loading: where this section ends in the file
++static bool scoutStream() {
++	if (s_stream < 0)
++		s_stream = getenv("GRIM_SAVESTREAM") ? 1 : 0;
++	return s_stream == 1;
++}
++static void scoutFill(Common::InSaveFile *f, byte *&buf, uint32 &alloc, uint32 &ptr, uint32 n) {
++	uint32 rem = s_winLen - ptr;
++	memmove(buf, buf + ptr, rem);
++	ptr = 0;
++	if (n > alloc) {
++		alloc = n;
++		buf = (byte *)realloc(buf, alloc);
++	}
++	uint32 want = MIN(alloc - rem, s_left);
++	f->read(buf + rem, want);
++	s_left -= want;
++	s_winLen = rem + want;
++}
++#define SCOUT_NEED(n) do { if (scoutStream() && _sectionPtr + (uint32)(n) > s_winLen) scoutFill(_inSaveFile, _sectionBuffer, _sectionAlloc, _sectionPtr, (n)); } while (0)
++
+ uint SaveGame::SAVEGAME_MAJOR_VERSION = 22;
+ uint SaveGame::SAVEGAME_MINOR_VERSION = 29;
+ 
+@@ -60,7 +89,7 @@
+ }
+ 
+ SaveGame *SaveGame::openForSaving(const Common::String &filename) {
+-	Common::OutSaveFile *outSaveFile =  g_system->getSavefileManager()->openForSaving(filename);
++	Common::OutSaveFile *outSaveFile =  g_system->getSavefileManager()->openForSaving(filename, !scoutStream());
+ 	if (!outSaveFile) {
+ 		warning("SaveGame::openForSaving() Error creating savegame file %s", filename.c_str());
+ 		return nullptr;
+@@ -130,6 +159,18 @@
+ 			_sectionSize = _inSaveFile->readUint32BE();
+ 			_inSaveFile->seek(_sectionSize, SEEK_CUR);
+ 		}
++		if (scoutStream()) {
++			s_secEnd = _inSaveFile->pos();
++			_inSaveFile->seek(-(int32)_sectionSize, SEEK_CUR);
++			if (!_sectionBuffer) {
++				_sectionAlloc = kScoutWindow;
++				_sectionBuffer = (byte *)malloc(_sectionAlloc);
++			}
++			s_winLen = 0;
++			s_left = _sectionSize;
++			_sectionPtr = 0;
++			return _sectionSize;
++		}
+ 		if (!_sectionBuffer || _sectionAlloc < _sectionSize) {
+ 			_sectionAlloc = _sectionSize;
+ 			byte *buff = (byte *)realloc(_sectionBuffer, _sectionAlloc);
+@@ -144,6 +185,16 @@
+ 		_inSaveFile->read(_sectionBuffer, _sectionSize);
+ 
+ 	} else {
++		if (scoutStream()) {
++			_outSaveFile->writeUint32BE(_currentSection);
++			s_sizePos = _outSaveFile->pos();
++			_outSaveFile->writeUint32BE(0);
++			s_flushed = 0;
++			if (!_sectionBuffer) {
++				_sectionAlloc = kScoutWindow;
++				_sectionBuffer = (byte *)malloc(_sectionAlloc);
++			}
++		} else
+ 		if (!_sectionBuffer) {
+ 			_sectionAlloc = _allocAmmount;
+ 			_sectionBuffer = (byte *)malloc(_sectionAlloc);
+@@ -156,10 +207,19 @@
+ void SaveGame::endSection() {
+ 	if (_currentSection == 0)
+ 		error("Tried to end a save game section without starting a section");
+-	if (_saving) {
++	if (_saving && scoutStream()) {
++		_outSaveFile->write(_sectionBuffer, _sectionSize);
++		s_flushed += _sectionSize;
++		int64 end = _outSaveFile->pos();
++		_outSaveFile->seek(s_sizePos, SEEK_SET);
++		_outSaveFile->writeUint32BE(s_flushed);
++		_outSaveFile->seek(end, SEEK_SET);
++	} else if (_saving) {
+ 		_outSaveFile->writeUint32BE(_currentSection);
+ 		_outSaveFile->writeUint32BE(_sectionSize);
+ 		_outSaveFile->write(_sectionBuffer, _sectionSize);
++	} else if (scoutStream()) {
++		_inSaveFile->seek(s_secEnd, SEEK_SET);
+ 	}
+ 	_currentSection = 0;
+ }
+@@ -169,6 +229,7 @@
+ 		error("SaveGame::readBlock called when storing a savegame");
+ 	if (_currentSection == 0)
+ 		error("Tried to read a block without starting a section");
++	SCOUT_NEED(size);
+ 	memcpy(data, &_sectionBuffer[_sectionPtr], size);
+ 	_sectionPtr += size;
+ }
+@@ -178,6 +239,7 @@
+ 		error("SaveGame::readBlock called when storing a savegame");
+ 	if (_currentSection == 0)
+ 		error("Tried to read a block without starting a section");
++	SCOUT_NEED(8);
+ 	uint32 data = READ_LE_UINT64(&_sectionBuffer[_sectionPtr]);
+ 	_sectionPtr += 8;
+ 	return data;
+@@ -188,6 +250,7 @@
+ 		error("SaveGame::readBlock called when storing a savegame");
+ 	if (_currentSection == 0)
+ 		error("Tried to read a block without starting a section");
++	SCOUT_NEED(4);
+ 	uint32 data = READ_LE_UINT32(&_sectionBuffer[_sectionPtr]);
+ 	_sectionPtr += 4;
+ 	return data;
+@@ -198,6 +261,7 @@
+ 		error("SaveGame::readBlock called when storing a savegame");
+ 	if (_currentSection == 0)
+ 		error("Tried to read a block without starting a section");
++	SCOUT_NEED(2);
+ 	uint16 data = READ_LE_UINT16(&_sectionBuffer[_sectionPtr]);
+ 	_sectionPtr += 2;
+ 	return data;
+@@ -208,6 +272,7 @@
+ 		error("SaveGame::readBlock called when storing a savegame");
+ 	if (_currentSection == 0)
+ 		error("Tried to read a block without starting a section");
++	SCOUT_NEED(4);
+ 	int32 data = (int32)READ_LE_UINT32(&_sectionBuffer[_sectionPtr]);
+ 	_sectionPtr += 4;
+ 	return data;
+@@ -218,6 +283,7 @@
+ 		error("SaveGame::readBlock called when storing a savegame");
+ 	if (_currentSection == 0)
+ 		error("Tried to read a block without starting a section");
++	SCOUT_NEED(1);
+ 	byte data = _sectionBuffer[_sectionPtr];
+ 	_sectionPtr++;
+ 	return data;
+@@ -228,6 +294,12 @@
+ }
+ 
+ void SaveGame::checkAlloc(int size) {
++	if (scoutStream() && _sectionSize + size > _sectionAlloc) {
++		// the buffer goes to the file; one write larger than the buffer makes it grow
++		_outSaveFile->write(_sectionBuffer, _sectionSize);
++		s_flushed += _sectionSize;
++		_sectionSize = 0;
++	}
+ 	if (_sectionSize + size > _sectionAlloc) {
+ 		while (_sectionSize + size > _sectionAlloc)
+ 			_sectionAlloc += _allocAmmount;
+@@ -363,6 +435,7 @@
+ 
+ Common::String SaveGame::readString() {
+ 	int32 len = readLESint32();
++	SCOUT_NEED(len);
+ 	Common::String s((const char *)&_sectionBuffer[_sectionPtr], len);
+ 	_sectionPtr += len;
+ 	return s;
+diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/tinygl/texelbuffer.cpp
+--- patched.orig/graphics/tinygl/texelbuffer.cpp	2026-12-26 04:06:29.176077571 +0100
++++ patched/graphics/tinygl/texelbuffer.cpp	2026-12-26 04:48:04.635270581 +0100
+@@ -1,3 +1,6 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
++#include <string.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -141,7 +144,50 @@
+ 	}
+ };
+ 
++// scout: 8-bit indices and a palette of 256 RGB triples. Index 0 is black, transparent when the texture has alpha.
++struct ScoutPalTex { const byte *idx; const byte *colors; bool alpha; };
++ScoutPalTex g_scoutPalTex;
++
++static const byte *scoutPalette(const byte *colors) {
++	static byte *pals[512];
++	static int n;
++	for (int i = 0; i < n; i++)
++		if (!memcmp(pals[i], colors, 768))
++			return pals[i];
++	assert(n < 512);
++	pals[n] = (byte *)gl_malloc(768);
++	memcpy(pals[n], colors, 768);
++	return pals[n++];
++}
++
++class PalTexelBuffer final : public TexelBuffer {
++public:
++	PalTexelBuffer(const ScoutPalTex &p, uint width, uint height, uint textureSize, int internalformat)
++	  : TexelBuffer(width, height, textureSize, internalformat), _pal(scoutPalette(p.colors)), _alpha(p.alpha) {
++		_idx = (byte *)gl_malloc(width * height);
++		memcpy(_idx, p.idx, width * height);
++	}
++	~PalTexelBuffer() { gl_free(_idx); }
++
++protected:
++	void getARGBAt(uint pixel, uint, uint, uint8 &a, uint8 &r, uint8 &g, uint8 &b) const override {
++		uint c = _idx[pixel];
++		if (c == 0) {
++			a = _alpha ? 0 : 0xff;
++			r = g = b = 0;
++		} else {
++			const byte *p = _pal + 3 * c;
++			a = 0xff; r = p[0]; g = p[1]; b = p[2];
++		}
++	}
++	byte *_idx;
++	const byte *_pal;
++	bool _alpha;
++};
++
+ TexelBuffer *createNearestTexelBuffer(const byte *buf, const Graphics::PixelFormat &pf, uint format, uint type, uint width, uint height, uint textureSize, int internalformat) {
++	if (g_scoutPalTex.idx)
++		return new PalTexelBuffer(g_scoutPalTex, width, height, textureSize, internalformat);
+ 	if (format == TGL_RGBA && type == TGL_UNSIGNED_BYTE) {
+ 		return new NearestTexelBuffer<TGL_RGBA, TGL_UNSIGNED_BYTE>(
+ 			buf, pf,
+diff -ru -x obj patched.orig/graphics/tinygl/vertex.cpp patched/graphics/tinygl/vertex.cpp
+--- patched.orig/graphics/tinygl/vertex.cpp	2026-12-26 04:29:33.288774630 +0100
++++ patched/graphics/tinygl/vertex.cpp	2026-12-26 04:48:04.649353975 +0100
+@@ -25,6 +25,7 @@
+  * It also has modifications by the ResidualVM-team, which are covered under the GPLv2 (or later).
+  */
+ 
++#include "zdirtyrect.h" // scout: the copy beside this file
+ #include "graphics/tinygl/zgl.h"
+ #include "graphics/tinygl/zdirtyrect.h"
+ 
+diff -ru -x obj patched.orig/graphics/tinygl/zblit.cpp patched/graphics/tinygl/zblit.cpp
+--- patched.orig/graphics/tinygl/zblit.cpp	2026-12-26 03:24:49.631232637 +0100
++++ patched/graphics/tinygl/zblit.cpp	2026-12-26 04:48:04.620871724 +0100
+@@ -1,3 +1,5 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdlib.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -36,6 +38,13 @@
+ Common::Point transformPoint(float x, float y, int rotation);
+ Common::Rect rotateRectangle(int x, int y, int width, int height, int rotation, int originX, int originY);
+ 
++static bool scoutLean() {
++	static int v = -1;
++	if (v < 0)
++		v = getenv("GRIM_LEAN") ? 1 : 0;
++	return v == 1;
++}
++
+ struct BlitImage {
+ public:
+ 	BlitImage() : _isDisposed(false), _version(0), _binaryTransparent(false), _opaque(true), _zBuffer(false), _refcount(1) { }
+@@ -49,6 +58,43 @@
+ 			return;
+ 		}
+ 
++		if (scoutLean() && applyColorKey && surface.format.bytesPerPixel == 2 && surface.format == gl_get_context()->fb->getPixelFormat()) {
++			// scout: one copy in the frame buffer's format. Opaque: the surface. With key pixels: only the lines.
++			const uint16 key = colorKey;
++			bool any = false;
++			for (int y = 0; y < surface.h && !any; y++) {
++				const uint16 *p = (const uint16 *)surface.getBasePtr(0, y);
++				for (int x = 0; x < surface.w; x++)
++					if (p[x] == key) { any = true; break; }
++			}
++			_surface.free();
++			_opaque = !any;
++			if (!any) {
++				_surface.copyFrom(surface);
++				_binaryTransparent = false;
++			} else {
++				_binaryTransparent = true;
++				_surface.init(surface.w, surface.h, surface.pitch, nullptr, surface.format);
++				for (int y = 0; y < surface.h; y++) {
++					const uint16 *p = (const uint16 *)surface.getBasePtr(0, y);
++					int start = -1;
++					for (int x = 0; x < surface.w; ++x) {
++						bool t = p[x] == key;
++						if (t && start >= 0) {
++							_lines.push_back(Line(start, y, x - start, (byte *)const_cast<uint16 *>(p + start), surface.format));
++							start = -1;
++						} else if (!t && start == -1) {
++							start = x;
++						}
++					}
++					if (start >= 0)
++						_lines.push_back(Line(start, y, surface.w - start, (byte *)const_cast<uint16 *>(p + start), surface.format));
++				}
++			}
++			_version++;
++			return;
++		}
++
+ 		int size = surface.w * surface.h;
+ 		Graphics::PixelBuffer buffer(surface.format, (byte *)const_cast<void *>(surface.getPixels()));
+ 
+@@ -229,6 +275,25 @@
+ 
+ 		int fbWidth = c->fb->getPixelBufferWidth();
+ 
++		if (_surface.format.bytesPerPixel == 2) { // scout: 16-bit z values, widened through a table
++			static uint32 *lut = nullptr;
++			if (!lut) {
++				lut = (uint32 *)gl_malloc(65536 * sizeof(uint32));
++				for (uint32 v = 0; v < 65536; v++) {
++					uint32 val = (v == 0xf81f) ? 0 : v;
++					lut[v] = ((uint32)val) * 0x10000 / 100 / (0x10000 - val) << 14;
++				}
++			}
++			uint *zb = const_cast<uint *>(c->fb->getZBuffer()) + dstY * fbWidth + dstX;
++			for (int y = 0; y < clampHeight; y++) {
++				const uint16 *s = (const uint16 *)_surface.getBasePtr(srcX, srcY + y);
++				for (int x = 0; x < clampWidth; x++)
++					zb[x] = lut[s[x]];
++				zb += fbWidth;
++			}
++			return;
++		}
++
+ 		Graphics::PixelBuffer srcBuf(_surface.format, (byte *)const_cast<void *>(_surface.getPixels())); // Blit image buffer
+ 		Graphics::PixelBuffer dstBuf(_surface.format, (byte *)const_cast<uint *>(c->fb->getZBuffer())); // TinyGL z buffer
+ 
+diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tinygl/zdirtyrect.cpp
+--- patched.orig/graphics/tinygl/zdirtyrect.cpp	2026-12-26 03:24:49.627232566 +0100
++++ patched/graphics/tinygl/zdirtyrect.cpp	2026-12-26 04:48:04.649595870 +0100
+@@ -1,3 +1,6 @@
++#define FORBIDDEN_SYMBOL_ALLOW_ALL
++#include <stdio.h>
++#include <stdlib.h>
+ /* ScummVM - Graphic Adventure Engine
+  *
+  * ScummVM is the legal property of its developers, whose names
+@@ -19,7 +22,7 @@
+  *
+  */
+ 
+-#include "graphics/tinygl/zdirtyrect.h"
++#include "zdirtyrect.h" // scout: the copy beside this file
+ #include "graphics/tinygl/zgl.h"
+ #include "graphics/tinygl/gl.h"
+ 
+@@ -27,6 +30,20 @@
+ 
+ namespace TinyGL {
+ 
++static uint32 s_dcUsed, s_dcMax;
++// scout: packed draw calls
++struct ScoutPV { int16 x, y; int32 z, s, t; uint16 r, g, b, a; uint8 edge, pad[3]; };
++// a vertex of a call that has clipped vertices: what the clipper reads, then the screen point
++struct ScoutCV { float pc[4]; float color[4]; float tex[2]; ScoutPV p; }; // p.pad[0]: clip code
++static const int kScoutPacked = 0x40000000;
++static const int kScoutClipPacked = 0x20000000;
++static const int kScoutCount = 0x1fffffff;
++static int s_dcPack = -1;
++static const void *s_lastState; // the state block of the last call of this frame
++static uint32 s_stPacked, s_stRaw, s_stRawVerts, s_stPackedVerts, s_stStates, s_stShown, s_stClip, s_stClipVerts; // GRIM_DCSTAT
++uint32 scoutDrawCallPeak();
++void scoutFlush();
++
+ GLTextureEnvArgument::GLTextureEnvArgument()
+ 	: sourceRGB(TGL_TEXTURE)
+ 	, operandRGB(TGL_SRC_COLOR)
+@@ -127,6 +144,19 @@
+ 		rectangles.push_back(DirtyRectangle(dirty_region, r, g, b));
+ }
+ 
++static const Common::Rect *scoutClip() {
++	static int state = -1;
++	static Common::Rect r;
++	if (state < 0) {
++		const char *e = getenv("GRIM_CLIP");
++		int l, t, rr, b;
++		state = (e && sscanf(e, "%d,%d,%d,%d", &l, &t, &rr, &b) == 4) ? 1 : 0;
++		if (state)
++			r = Common::Rect(l, t, rr, b);
++	}
++	return state ? &r : nullptr;
++}
++
+ void GLContext::presentBufferDirtyRects(Common::List<Common::Rect> &dirtyAreas) {
+ 	typedef Common::List<DrawCall *>::const_iterator DrawCallIterator;
+ 	typedef Common::List<DirtyRectangle>::iterator RectangleIterator;
+@@ -211,6 +241,11 @@
+ 			Common::Rect drawCallRegion = drawCall->getDirtyRegion();
+ 			for (auto &rect : rectangles) {
+ 				Common::Rect dirtyRegion = rect.rectangle;
++				if (scoutClip()) { // scout: rasterise only one part of the screen
++					if (!dirtyRegion.intersects(*scoutClip()))
++						continue;
++					dirtyRegion.clip(*scoutClip());
++				}
+ 				if (dirtyRegion.intersects(drawCallRegion)) {
+ 					drawCall->execute(true, &dirtyRegion);
+ 				}
+@@ -247,6 +282,15 @@
+ 
+ 	_currentAllocatorIndex = (_currentAllocatorIndex + 1) & 0x1;
+ 	_drawCallAllocator[_currentAllocatorIndex].reset();
++	s_lastState = nullptr;
++	if (s_dcUsed > s_stShown + 16384 && getenv("GRIM_DCSTAT")) {
++		s_stShown = s_dcUsed;
++		warning("dcstat %u bytes: %u packed calls (%u vertices), %u clip-packed calls (%u vertices), %u whole calls (%u vertices), %u state blocks of %u bytes, call object %u bytes",
++			s_dcUsed, s_stPacked, s_stPackedVerts, s_stClip, s_stClipVerts, s_stRaw, s_stRawVerts, s_stStates, (uint)sizeof(RasterizationDrawCall::RasterizationState), (uint)sizeof(RasterizationDrawCall));
++	}
++	s_stPacked = s_stRaw = s_stRawVerts = s_stPackedVerts = s_stStates = s_stClip = s_stClipVerts = 0;
++	s_dcMax = MAX(s_dcMax, s_dcUsed);
++	s_dcUsed = 0;
+ }
+ 
+ void GLContext::presentBufferSimple(Common::List<Common::Rect> &dirtyAreas) {
+@@ -262,6 +306,7 @@
+ 	disposeResources();
+ 
+ 	_drawCallAllocator[_currentAllocatorIndex].reset();
++	s_lastState = nullptr;
+ }
+ 
+ void presentBuffer(Common::List<Common::Rect> &dirtyAreas) {
+@@ -301,12 +346,107 @@
+ 
+ RasterizationDrawCall::RasterizationDrawCall() : DrawCall(DrawCall_Rasterization) {
+ 	GLContext *c = gl_get_context();
++	if (s_dcPack < 0)
++		s_dcPack = getenv("GRIM_DCPACK") ? 1 : 0;
+ 	_vertexCount = c->vertex_cnt;
+-	_vertex = (GLVertex *) Internal::allocateFrame(_vertexCount * sizeof(GLVertex));
+ 	_drawTriangleFront = c->draw_triangle_front;
+ 	_drawTriangleBack = c->draw_triangle_back;
++
++	RasterizationState st = captureState();
++	const RasterizationState *last = (const RasterizationState *)s_lastState;
++	if (s_dcPack && last && *last == st) {
++		_state = last;
++	} else {
++		RasterizationState *n = (RasterizationState *)Internal::allocateFrame(sizeof(RasterizationState));
++		*n = st;
++		_state = n;
++		s_stStates++;
++		if (s_dcPack)
++			s_lastState = n;
++	}
++
++	bool pack = s_dcPack && !st.fogEnabled && _vertexCount > 0;
++	for (int i = 0; pack && i < _vertexCount; i++) {
++		const GLVertex &v = c->vertex[i];
++		if (v.clip_code || v.zp.x != (int16)v.zp.x || v.zp.y != (int16)v.zp.y ||
++		    (((uint32)v.zp.r | (uint32)v.zp.g | (uint32)v.zp.b | (uint32)v.zp.a) > 0xffff) ||
++		    (uint32)v.edge_flag > 255)
++			pack = false;
++	}
++	if (pack) {
++		ScoutPV *pv = (ScoutPV *)Internal::allocateFrame(_vertexCount * sizeof(ScoutPV));
++		int xmax = c->fb->getPixelBufferWidth() - 1;
++		int ymax = c->fb->getPixelBufferHeight() - 1;
++		int left = xmax, right = 0, top = ymax, bottom = 0;
++		for (int i = 0; i < _vertexCount; i++) {
++			const GLVertex &v = c->vertex[i];
++			ScoutPV &q = pv[i];
++			q.x = v.zp.x; q.y = v.zp.y; q.z = v.zp.z; q.s = v.zp.s; q.t = v.zp.t;
++			q.r = v.zp.r; q.g = v.zp.g; q.b = v.zp.b; q.a = v.zp.a;
++			q.edge = v.edge_flag; q.pad[0] = q.pad[1] = q.pad[2] = 0;
++			left = MIN(left, v.zp.x);
++			right = MAX(right, v.zp.x);
++			bottom = MAX(bottom, v.zp.y);
++			top = MIN(top, v.zp.y);
++		}
++		if (c->_enableDirtyRectangles)
++			_dirtyRegion = Common::Rect(MAX(0, left), MAX(0, top), MIN(right, xmax) + 1, MIN(bottom, ymax) + 1);
++		_vertex = (GLVertex *)pv;
++		s_stPacked++;
++		s_stPackedVerts += _vertexCount;
++		_vertexCount |= kScoutPacked;
++		return;
++	}
++	pack = s_dcPack && !st.fogEnabled && _vertexCount > 0;
++	for (int i = 0; pack && i < _vertexCount; i++) {
++		const GLVertex &v = c->vertex[i];
++		if ((uint32)v.clip_code > 255 || (uint32)v.edge_flag > 255)
++			pack = false;
++		else if (!v.clip_code && (v.zp.x != (int16)v.zp.x || v.zp.y != (int16)v.zp.y ||
++		    (((uint32)v.zp.r | (uint32)v.zp.g | (uint32)v.zp.b | (uint32)v.zp.a) > 0xffff)))
++			pack = false;
++	}
++	if (pack) {
++		ScoutCV *cv = (ScoutCV *)Internal::allocateFrame(_vertexCount * sizeof(ScoutCV));
++		int clip_code = 0xf;
++		int xmax = c->fb->getPixelBufferWidth() - 1;
++		int ymax = c->fb->getPixelBufferHeight() - 1;
++		int left = xmax, right = 0, top = ymax, bottom = 0;
++		for (int i = 0; i < _vertexCount; i++)
++			clip_code &= c->vertex[i].clip_code;
++		for (int i = 0; i < _vertexCount; i++) {
++			const GLVertex &v = c->vertex[i];
++			ScoutCV &q = cv[i];
++			memset(&q, 0, sizeof(q));
++			memcpy(q.pc, &v.pc, sizeof(q.pc));
++			memcpy(q.color, &v.color, sizeof(q.color));
++			q.tex[0] = v.tex_coord.X; q.tex[1] = v.tex_coord.Y;
++			q.p.edge = v.edge_flag; q.p.pad[0] = v.clip_code;
++			if (!v.clip_code) {
++				q.p.x = v.zp.x; q.p.y = v.zp.y; q.p.z = v.zp.z; q.p.s = v.zp.s; q.p.t = v.zp.t;
++				q.p.r = v.zp.r; q.p.g = v.zp.g; q.p.b = v.zp.b; q.p.a = v.zp.a;
++			}
++			if (!clip_code && c->_enableDirtyRectangles) {
++				// as computeDirtyRegion(), on a copy of the vertex
++				GLVertex t = v;
++				if (t.clip_code)
++					c->gl_transform_to_viewport(&t);
++				left =   MIN(left,   t.clip_code & 0x1 ?    0 : t.zp.x);
++				right =  MAX(right,  t.clip_code & 0x2 ? xmax : t.zp.x);
++				bottom = MAX(bottom, t.clip_code & 0x4 ? ymax : t.zp.y);
++				top =    MIN(top,    t.clip_code & 0x8 ?    0 : t.zp.y);
++			}
++		}
++		if (!clip_code && c->_enableDirtyRectangles)
++			_dirtyRegion = Common::Rect(MAX(0, left), MAX(0, top), MIN(right, xmax) + 1, MIN(bottom, ymax) + 1);
++		_vertex = (GLVertex *)cv;
++		s_stClip++;
++		s_stClipVerts += _vertexCount;
++		_vertexCount |= kScoutClipPacked;
++		return;
++	}
++	_vertex = (GLVertex *) Internal::allocateFrame(_vertexCount * sizeof(GLVertex));
+ 	memcpy(_vertex, c->vertex, sizeof(GLVertex) * _vertexCount);
+-	_state = captureState();
+ 	if (c->_enableDirtyRectangles) {
+ 		computeDirtyRegion();
+ 	}
+@@ -352,13 +492,56 @@
+ 	if (restoreState) {
+ 		backupState = captureState();
+ 	}
+-	applyState(_state, clippingRectangle);
++	applyState(*_state, clippingRectangle);
+ 
+ 	GLVertex *prevVertex = c->vertex;
+ 	int prevVertexCount = c->vertex_cnt;
+ 
+ 	c->vertex = _vertex;
+-	c->vertex_cnt = _vertexCount;
++	c->vertex_cnt = _vertexCount & kScoutCount;
++	if (_vertexCount & kScoutClipPacked) {
++		static GLVertex *buf;
++		static int cap;
++		int n = c->vertex_cnt;
++		if (n > cap) {
++			buf = (GLVertex *)realloc(buf, n * sizeof(GLVertex));
++			memset((void *)buf, 0, n * sizeof(GLVertex));
++			cap = n;
++		}
++		const ScoutCV *cv = (const ScoutCV *)_vertex;
++		for (int i = 0; i < n; i++) {
++			GLVertex &v = buf[i];
++			const ScoutCV &q = cv[i];
++			memcpy(&v.pc, q.pc, sizeof(q.pc));
++			memcpy(&v.color, q.color, sizeof(q.color));
++			v.tex_coord.X = q.tex[0]; v.tex_coord.Y = q.tex[1];
++			v.edge_flag = q.p.edge;
++			v.clip_code = q.p.pad[0];
++			v.zp.x = q.p.x; v.zp.y = q.p.y; v.zp.z = q.p.z; v.zp.s = q.p.s; v.zp.t = q.p.t;
++			v.zp.r = q.p.r; v.zp.g = q.p.g; v.zp.b = q.p.b; v.zp.a = q.p.a;
++		}
++		c->vertex = buf;
++	} else if (_vertexCount & kScoutPacked) {
++		// scout: unpack into one buffer that is kept; the rasteriser reads only these fields
++		static GLVertex *buf;
++		static int cap;
++		int n = c->vertex_cnt;
++		if (n > cap) {
++			buf = (GLVertex *)realloc(buf, n * sizeof(GLVertex));
++			memset((void *)buf, 0, n * sizeof(GLVertex));
++			cap = n;
++		}
++		const ScoutPV *pv = (const ScoutPV *)_vertex;
++		for (int i = 0; i < n; i++) {
++			GLVertex &v = buf[i];
++			const ScoutPV &q = pv[i];
++			v.edge_flag = q.edge;
++			v.clip_code = 0;
++			v.zp.x = q.x; v.zp.y = q.y; v.zp.z = q.z; v.zp.s = q.s; v.zp.t = q.t;
++			v.zp.r = q.r; v.zp.g = q.g; v.zp.b = q.b; v.zp.a = q.a;
++		}
++		c->vertex = buf;
++	}
+ 	c->draw_triangle_front = (gl_draw_triangle_func)_drawTriangleFront;
+ 	c->draw_triangle_back = (gl_draw_triangle_func)_drawTriangleBack;
+ 
+@@ -573,7 +756,11 @@
+ 	if (_vertexCount == other._vertexCount &&
+ 		_drawTriangleFront == other._drawTriangleFront &&
+ 		_drawTriangleBack == other._drawTriangleBack &&
+-		_state == other._state) {
++		(_state == other._state || *_state == *other._state)) {
++		if (_vertexCount & kScoutPacked)
++			return memcmp(_vertex, other._vertex, (_vertexCount & kScoutCount) * sizeof(ScoutPV)) == 0;
++		if (_vertexCount & kScoutClipPacked)
++			return memcmp(_vertex, other._vertex, (_vertexCount & kScoutCount) * sizeof(ScoutCV)) == 0;
+ 		for (int i = 0; i < _vertexCount; i++) {
+ 			if ((_vertex[i] != other._vertex[i])) {
+ 				return false;
+@@ -811,7 +998,30 @@
+ 		viewportScaling[2] == other.viewportScaling[2];
+ }
+ 
++// scout: the most draw-call memory one frame took since the last call
++uint32 scoutDrawCallPeak() {
++	uint32 m = MAX(s_dcMax, s_dcUsed);
++	s_dcMax = 0;
++	return m;
++}
++
++// scout: forget both frames' draw calls and free what they kept alive. The next frame is drawn in full.
++void scoutFlush() {
++	GLContext *c = gl_get_context();
++	if (!c)
++		return;
++	c->disposeDrawCallLists();
++	c->disposeResources();
++	c->_drawCallAllocator[0].reset();
++	s_lastState = nullptr;
++	c->_drawCallAllocator[1].reset();
++	s_lastState = nullptr;
++	s_dcMax = MAX(s_dcMax, s_dcUsed);
++	s_dcUsed = 0;
++}
++
+ void *Internal::allocateFrame(int size) {
++	s_dcUsed += size;
+ 	GLContext *c = gl_get_context();
+ 	return c->_drawCallAllocator[c->_currentAllocatorIndex].allocate(size);
+ }
+diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinygl/zdirtyrect.h
+--- patched.orig/graphics/tinygl/zdirtyrect.h	2026-12-26 05:10:56.256699400 +0100
++++ patched/graphics/tinygl/zdirtyrect.h	2026-12-26 04:48:04.649256011 +0100
+@@ -136,6 +136,7 @@
+ 	GLVertex *_vertex;
+ 	gl_draw_triangle_func_ptr _drawTriangleFront, _drawTriangleBack;
+ 
++public: // scout
+ 	struct RasterizationState {
+ 		bool enableScissor;
+ 		int scissor[4];
+@@ -189,7 +190,7 @@
+ 		bool operator==(const RasterizationState &other) const;
+ 	};
+ 
+-	RasterizationState _state;
++	const RasterizationState *_state; // scout: shared between calls with the same state
+ 
+ 	RasterizationState captureState() const;
+ 	void applyState(const RasterizationState &state, const Common::Rect *clippingRectangle) const;

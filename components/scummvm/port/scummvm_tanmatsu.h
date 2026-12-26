@@ -1,0 +1,35 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// What main/main.c needs of ScummVM.
+
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/// Where the BSP mounts the SD card.
+#define SCUMMVM_SD_MOUNT "/sd"
+/// ScummVM's folder as the player sees it on the card: settings, saves,
+/// logs, and one folder for each game.
+#define SCUMMVM_FOLDER "/grim"
+#define SCUMMVM_DIR    SCUMMVM_SD_MOUNT SCUMMVM_FOLDER
+
+/// Shows a message on the panel and goes back to the launcher.
+typedef void (*scummvm_fatal_fn)(const char* message);
+
+/// Starts ScummVM on a task of its own with the given command line (argv[0]
+/// included) and returns. When ScummVM ends, the badge goes back to the
+/// launcher.
+void scummvm_tanmatsu_start(int argc, const char* const* argv, scummvm_fatal_fn fatal);
+
+/// Called once, the first time ScummVM saves scummvm.ini over an existing
+/// one. With --add that is right after the search for games: main/main.c then
+/// keeps the fingerprint of the folders it searched. NULL for none.
+typedef void (*scummvm_config_saved_fn)(void);
+void scummvm_tanmatsu_on_config_saved(scummvm_config_saved_fn fn);
+
+#ifdef __cplusplus
+}
+#endif

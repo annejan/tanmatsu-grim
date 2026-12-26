@@ -1,0 +1,483 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# ScummVM for the Tanmatsu and Konsool badges.
+#
+# Upstream ScummVM is the submodule scummvm/, pinned to a release and never
+# edited. Its own configure script decides what to build: this file runs it
+# at CMake configure time, out of tree, for the badge's compiler and
+# upstream's "null" backend, with only the engines in SCUMMVM_ENGINES. Then
+# it asks upstream's make for the list of objects (print.mk) and compiles
+# those sources itself, so that ESP-IDF's flags, linker fragments and wraps
+# apply. The backend for the badge (the OSystem, graphics, sound, input,
+# files) is in port/.
+#
+# To change the engines: -DSCUMMVM_ENGINES="sky;scumm" on the cmake command
+# line, or SCUMMVM_ENGINES in the Makefile. The configure step runs again by
+# itself when the list or the pinned commit changes.
+#
+# With SCUMMVM_PLUGINS (the default), every engine is a plugin: a file
+# <engine>.plg next to the app on the SD card, loaded into PSRAM when a game
+# starts. The app itself then holds only ScummVM's core, the detection of
+# every engine and the backend, and stays below the 50-page AppFS limit
+# however many engines there are. The plugins are linked in the main
+# project's CMakeLists.txt, after the app, because a plugin is linked
+# against the app's own addresses (see plugin/plugin.ld).
+
+set(S ${CMAKE_CURRENT_LIST_DIR}/scummvm)
+
+set(port_srcs
+    port/audio.c
+    port/crashlog.c
+    port/dircache.c
+    port/display.c
+    port/fastread.c
+    port/grim_port.c
+    port/panel_refresh.c
+    port/profiler.c
+    port/sdlog.c
+    port/usb_mouse.c
+    port/tanmatsu_addgames.cpp
+    port/tanmatsu_events.cpp
+    port/tanmatsu_fs.cpp
+    port/tanmatsu_graphics.cpp
+    port/tanmatsu_mixer.cpp
+    port/tanmatsu_mutex.cpp
+    port/tanmatsu_plugins.cpp
+    port/tanmatsu_system.cpp
+)
+
+set(requires badge-bsp badge_hid bootloader_support esp_driver_gptimer esp_driver_ppa esp_hw_support esp_lcd esp_mm esp_pm esp_timer
+    esp_app_format espressif__freetype freertos hal pax-gfx)
+
+if(CMAKE_BUILD_EARLY_EXPANSION)
+    # The first pass only collects the requirements.
+    idf_component_register(PRIV_REQUIRES ${requires})
+    return()
+endif()
+
+# An app may be at most 50 AppFS pages (3200K): the launcher's AppFS
+# bootloader maps no more (see partition_tables/16M.csv). With SCUMM the
+# release build fits (49 pages), the debug build does not, so a debug build
+# has Beneath a Steel Sky only unless asked for more.
+option(SCUMMVM_PLUGINS "Build the engines as plugins for the SD card" ON)
+if(SCUMMVM_PLUGINS)
+    set(engines_default "grim")
+elseif(SCUMMVM_RELEASE)
+    set(engines_default "sky;scumm")
+else()
+    set(engines_default "sky")
+endif()
+set(SCUMMVM_ENGINES "${engines_default}" CACHE STRING "ScummVM engines to build in")
+set(SCUMMVM_DISABLED_SUBENGINES "monkey4" CACHE STRING "Sub-engines to leave out")
+# A sub-engine that is asked for in SCUMMVM_ENGINES is not left out.
+set(disabled_subengines ${SCUMMVM_DISABLED_SUBENGINES})
+if(disabled_subengines)
+    list(REMOVE_ITEM disabled_subengines ${SCUMMVM_ENGINES})
+endif()
+
+# Everything that the badge has no use for, or no room for. The fonts,
+# scalers and video codecs are the big ones.
+set(configure_flags
+    --host=riscv32-esp-elf
+    --backend=null
+    --enable-release
+    --disable-debug
+    --disable-all-engines
+    --disable-detection-full
+    --disable-mt32emu --disable-seq-midi --disable-timidity --disable-lua
+    --disable-scalers --disable-hq-scalers --disable-edge-scalers --disable-aspect
+    --disable-translation --disable-taskbar --disable-cloud --disable-system-dialogs
+    --disable-eventrecorder --disable-tts
+    --disable-alsa --disable-ogg --disable-vorbis --disable-tremor --disable-mad --disable-fribidi
+    --disable-flac --disable-zlib
+    --disable-opengl-game --disable-opengl-game-classic --disable-opengl-game-shaders
+    --disable-jpeg --disable-png --disable-gif --disable-theoradec --disable-vpx --disable-faad
+    --disable-fluidsynth --disable-fluidlite --disable-sonivox --disable-readline
+    --disable-libunity --disable-gtk --disable-sndio --disable-sdlnet --disable-libcurl --disable-enet
+    --disable-discord
+    # One OPL emulator is enough: DOSBox's, upstream's default.
+    --disable-nuked-opl
+)
+# High resolution and Bink video: the Humongous games (the "he" sub-engine)
+# and SCI32 need them. They cost the app about 60 KB.
+option(SCUMMVM_HIGHRES "Build ScummVM with its high resolution support and Bink" ON)
+if(NOT SCUMMVM_HIGHRES)
+    list(APPEND configure_flags --disable-highres --disable-bink)
+endif()
+# FreeType, from the espressif/freetype component: Z-Vision (Zork Nemesis,
+# Zork Grand Inquisitor) needs it for its text. configure only has to find a
+# freetype-config; the component gives the headers and the library. FreeType
+# and ScummVM's TrueType code go in the plugins that use them, not in the app:
+# the app has no room for them (see below, freetype_plugins).
+set(freetype_plugins zvision glk grim)
+set(scummvm_freetype OFF)
+foreach(name ${freetype_plugins})
+    if(name IN_LIST SCUMMVM_ENGINES)
+        set(scummvm_freetype ON)
+    endif()
+endforeach()
+if(scummvm_freetype)
+    set(ft_prefix ${CMAKE_BINARY_DIR}/scummvm-freetype)
+    file(WRITE ${ft_prefix}/bin/freetype-config "#!/bin/sh\n# For ScummVM's configure: the flags come from the ESP-IDF component.\n")
+    file(CHMOD ${ft_prefix}/bin/freetype-config PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ
+        GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    list(APPEND configure_flags --enable-freetype2 --with-freetype2-prefix=${ft_prefix})
+else()
+    list(APPEND configure_flags --disable-freetype2)
+endif()
+string(REPLACE ";" "," engines_csv "${SCUMMVM_ENGINES}")
+list(APPEND configure_flags --enable-engine=${engines_csv})
+if(disabled_subengines)
+    string(REPLACE ";" "," subengines_csv "${disabled_subengines}")
+    list(APPEND configure_flags --disable-engine=${subengines_csv})
+endif()
+
+# The configure result goes in the build folder; the submodule stays clean.
+set(CFG ${CMAKE_BINARY_DIR}/scummvm-config)
+file(MAKE_DIRECTORY ${CFG})
+execute_process(COMMAND git -C ${S} rev-parse HEAD OUTPUT_VARIABLE scummvm_head OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET)
+set(stamp_text "${scummvm_head} ${configure_flags} plugins=${SCUMMVM_PLUGINS}")
+set(stamp_file ${CFG}/configure.stamp)
+set(old_stamp "")
+if(EXISTS ${stamp_file})
+    file(READ ${stamp_file} old_stamp)
+endif()
+if(NOT old_stamp STREQUAL stamp_text OR NOT EXISTS ${CFG}/config.h)
+    message(STATUS "ScummVM: configure for ${SCUMMVM_ENGINES}")
+    get_filename_component(cxx_dir ${CMAKE_CXX_COMPILER} DIRECTORY)
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E env "PATH=${cxx_dir}:$ENV{PATH}" "PKG_CONFIG_LIBDIR=${CFG}/no-pkgconfig"
+            "PKG_CONFIG_PATH="
+            "CXXFLAGS=-march=rv32imafc_zicsr_zifencei -mabi=ilp32f"
+            sh ${S}/configure ${configure_flags}
+        WORKING_DIRECTORY ${CFG}
+        OUTPUT_FILE ${CFG}/configure.log
+        ERROR_FILE ${CFG}/configure.log
+        RESULT_VARIABLE res)
+    if(NOT res EQUAL 0)
+        message(FATAL_ERROR "ScummVM's configure failed, see ${CFG}/configure.log")
+    endif()
+    # The POSIX parts of upstream's file layer (backends/module.mk asks for
+    # POSIX), and nothing else of a POSIX system.
+    file(APPEND ${CFG}/config.mk "POSIX = 1\n")
+    if(SCUMMVM_PLUGINS)
+        # Upstream's configure builds plugins only for the hosts it knows.
+        # Make every engine a plugin by hand, the way configure would: in
+        # config.mk for the build rules, in config.h for the plugin code.
+        # One engine at a time is in memory (UNCACHED_PLUGINS): the plugin
+        # area of port/tanmatsu_plugins.cpp has room for one.
+        file(READ ${CFG}/config.mk mk)
+        string(REGEX REPLACE "(ENABLE_[A-Z0-9_]+) = STATIC_PLUGIN" "\\1 = DYNAMIC_PLUGIN" mk "${mk}")
+        file(WRITE ${CFG}/config.mk "${mk}")
+        file(READ ${CFG}/config.h h)
+        string(REPLACE "#undef DYNAMIC_MODULES"
+            "#define DYNAMIC_MODULES\n#define UNCACHED_PLUGINS\n#define PLUGIN_SUFFIX \".plg\"" h "${h}")
+        file(WRITE ${CFG}/config.h "${h}")
+    endif()
+    if(scummvm_freetype)
+        # Only the plugins that use FreeType see USE_FREETYPE2 (their own
+        # compile definition): the app's copies of graphics/fonts/ttf.cpp and
+        # freetype.cpp then compile to nothing.
+        file(READ ${CFG}/config.h h)
+        string(REPLACE "#define USE_FREETYPE2\n" "/* USE_FREETYPE2: only in the plugins that use it */\n" h "${h}")
+        file(WRITE ${CFG}/config.h "${h}")
+    endif()
+    file(WRITE ${stamp_file} "${stamp_text}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${S}/configure ${CMAKE_CURRENT_LIST_DIR}/print.mk)
+
+execute_process(COMMAND make -s -f Makefile -f ${CMAKE_CURRENT_LIST_DIR}/print.mk print-objs
+    WORKING_DIRECTORY ${CFG} OUTPUT_VARIABLE objs_text RESULT_VARIABLE res OUTPUT_STRIP_TRAILING_WHITESPACE)
+if(NOT res EQUAL 0)
+    message(FATAL_ERROR "Could not get ScummVM's object list")
+endif()
+execute_process(COMMAND make -s -f Makefile -f ${CMAKE_CURRENT_LIST_DIR}/print.mk print-defines
+    WORKING_DIRECTORY ${CFG} OUTPUT_VARIABLE defines_text OUTPUT_STRIP_TRAILING_WHITESPACE)
+
+# Upstream objects that the badge does not use: the null backend's own
+# OSystem (port/ has the badge's), plugins, other file layers, the desktop
+# taskbar and dialogs, and the POSIX save manager (the default one is used).
+set(skip_regex "^(test|devtools|backends/platform/null|backends/plugins/posix|backends/fs/posix-drives|backends/fs/chroot|backends/taskbar|backends/dialogs|backends/saves/posix)/")
+
+separate_arguments(objs UNIX_COMMAND "${objs_text}")
+list(REMOVE_DUPLICATES objs)
+set(upstream_srcs "")
+foreach(obj ${objs})
+    if(obj MATCHES "${skip_regex}")
+        continue()
+    endif()
+    string(REGEX REPLACE "\\.o$" "" base ${obj})
+    if(EXISTS ${S}/${base}.cpp)
+        list(APPEND upstream_srcs ${S}/${base}.cpp)
+    elseif(EXISTS ${S}/${base}.c)
+        list(APPEND upstream_srcs ${S}/${base}.c)
+    else()
+        message(FATAL_ERROR "ScummVM: no source for ${obj}")
+    endif()
+endforeach()
+list(LENGTH upstream_srcs n)
+message(STATUS "ScummVM: ${n} upstream sources for ${SCUMMVM_ENGINES}")
+
+# The search for games at start skips a game when a target with its usual
+# name exists, even for another folder. The build compiles a copy of
+# base/commandLine.cpp that asks port/tanmatsu_addgames.cpp instead: same
+# game id and same folder. The submodule itself stays unchanged.
+set(cmdline_src ${S}/base/commandLine.cpp)
+set(cmdline_copy ${CMAKE_CURRENT_BINARY_DIR}/patched/base/commandLine.cpp)
+file(READ ${cmdline_src} cmdline)
+set(cmdline_old "} else if (ConfMan.hasGameDomain(v.preferredTarget)) {")
+string(FIND "${cmdline}" "${cmdline_old}" at)
+if(at EQUAL -1)
+    message(FATAL_ERROR "ScummVM: base/commandLine.cpp has no '${cmdline_old}' any more: see port/tanmatsu_addgames.cpp")
+endif()
+string(REPLACE "${cmdline_old}"
+    "} else if (ConfMan.hasGameDomain(v.preferredTarget) && tanmatsu_game_is_added(v)) {" cmdline "${cmdline}")
+string(REPLACE "#include \"base/commandLine.h\"\n"
+    "#include \"base/commandLine.h\"\n\nbool tanmatsu_game_is_added(const DetectedGame &game);\n" cmdline "${cmdline}")
+file(WRITE ${cmdline_copy}.new "${cmdline}")
+configure_file(${cmdline_copy}.new ${cmdline_copy} COPYONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${cmdline_src})
+list(TRANSFORM upstream_srcs REPLACE "^${cmdline_src}$" "${cmdline_copy}")
+if(NOT cmdline_copy IN_LIST upstream_srcs)
+    message(FATAL_ERROR "ScummVM: base/commandLine.cpp is not in the build any more")
+endif()
+
+# Grim Fandango: the engine and TinyGL files of patches/classic-path.patch
+# are compiled from patched copies in the build folder (the remaster's data
+# on the classic path, half resolution, and the memory cuts: see SCOUT.md).
+# The submodule itself stays unchanged.
+set(grim_patch ${CMAKE_CURRENT_LIST_DIR}/../../patches/classic-path.patch)
+set(patched_dir ${CMAKE_CURRENT_BINARY_DIR}/patched)
+execute_process(COMMAND sed -n "s|^+++ patched/\\([^\t]*\\).*|\\1|p" ${grim_patch}
+    OUTPUT_VARIABLE grim_patched_text OUTPUT_STRIP_TRAILING_WHITESPACE)
+string(REPLACE "\n" ";" grim_patched "${grim_patched_text}")
+file(REMOVE_RECURSE ${patched_dir}.new)
+foreach(f ${grim_patched})
+    get_filename_component(d ${f} DIRECTORY)
+    file(COPY ${S}/${f} DESTINATION ${patched_dir}.new/${d})
+endforeach()
+execute_process(COMMAND patch -p1 -s -i ${grim_patch} WORKING_DIRECTORY ${patched_dir}.new RESULT_VARIABLE res)
+if(NOT res EQUAL 0)
+    message(FATAL_ERROR "ScummVM: patches/classic-path.patch does not apply to the pinned ScummVM")
+endif()
+foreach(f ${grim_patched})
+    configure_file(${patched_dir}.new/${f} ${patched_dir}/${f} COPYONLY)
+endforeach()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${grim_patch})
+# The test pack (tools/testpack.py) has no whole VOX0001.LAB for the
+# detection: a copy of the detection tables knows it by a file GRIMTEST.BIN.
+file(READ ${S}/engines/grim/detection_tables.h tables)
+set(tables_old "	{\n		// Grim Fandango Remastered\n")
+string(FIND "${tables}" "${tables_old}" at)
+if(at EQUAL -1)
+    message(FATAL_ERROR "ScummVM: engines/grim/detection_tables.h has no remastered entry any more")
+endif()
+string(REPLACE "${tables_old}" "	{\n		{\n			\"grim\", \"Remastered\", AD_ENTRY1(\"GRIMTEST.BIN\", nullptr),\n			Common::EN_ANY, Common::kPlatformWindows, ADGF_REMASTERED, GUI_OPTIONS_GRIME\n		},\n		GType_GRIM\n	},\n${tables_old}" tables "${tables}")
+file(WRITE ${patched_dir}.new/engines/grim/detection_tables.h "${tables}")
+configure_file(${patched_dir}.new/engines/grim/detection_tables.h ${patched_dir}/detect/grim/detection_tables.h COPYONLY)
+set(grim_patched_srcs "")
+foreach(f ${grim_patched})
+    if(f MATCHES "\\.cpp$")
+        list(TRANSFORM upstream_srcs REPLACE "^${S}/${f}$" "${patched_dir}/${f}")
+        list(APPEND grim_patched_srcs ${f})
+    endif()
+endforeach()
+
+# TinyGL goes in the plugin, not in the app: its triangle rasteriser alone
+# is 1.9 MB at -O2 (every combination of options is a function of its own),
+# and the app may be 3200K.
+set(tinygl_srcs ${upstream_srcs})
+list(FILTER tinygl_srcs INCLUDE REGEX "/graphics/tinygl/")
+list(FILTER upstream_srcs EXCLUDE REGEX "/graphics/tinygl/")
+
+# The plugins and their sources. An object that the main program has
+# already (the SCUMM engine's file layer, which its detection uses too) is
+# left out of the plugin: the plugin uses the main program's.
+set(scummvm_plugins "")
+if(SCUMMVM_PLUGINS)
+    execute_process(COMMAND make -s -f Makefile -f ${CMAKE_CURRENT_LIST_DIR}/print.mk print-plugins
+        WORKING_DIRECTORY ${CFG} OUTPUT_VARIABLE plugins_text ERROR_VARIABLE plugins_err
+        RESULT_VARIABLE res OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT res EQUAL 0)
+        message(FATAL_ERROR "Could not get ScummVM's plugin list: ${plugins_err}")
+    endif()
+    string(REPLACE "\n" ";" plugin_lines "${plugins_text}")
+    foreach(line ${plugin_lines})
+        separate_arguments(words UNIX_COMMAND "${line}")
+        list(POP_FRONT words name)
+        set(srcs "")
+        foreach(obj ${words})
+            # Only objects: make may add a line of its own.
+            if(NOT obj MATCHES "\\.o$" OR obj IN_LIST objs)
+                continue()
+            endif()
+            string(REGEX REPLACE "\\.o$" "" base ${obj})
+            if(EXISTS ${S}/${base}.cpp)
+                list(APPEND srcs ${S}/${base}.cpp)
+            elseif(EXISTS ${S}/${base}.c)
+                list(APPEND srcs ${S}/${base}.c)
+            else()
+                message(FATAL_ERROR "ScummVM: no source for ${obj}")
+            endif()
+        endforeach()
+        if(NOT srcs)
+            continue()
+        endif()
+        if(name STREQUAL "grim")
+            foreach(f ${grim_patched_srcs})
+                list(TRANSFORM srcs REPLACE "^${S}/${f}$" "${patched_dir}/${f}")
+            endforeach()
+            list(APPEND srcs ${tinygl_srcs})
+        endif()
+        set(plugin_srcs_${name} ${srcs})
+        list(APPEND scummvm_plugins ${name})
+        list(LENGTH srcs n)
+        message(STATUS "ScummVM: plugin ${name}, ${n} sources")
+    endforeach()
+endif()
+
+idf_component_register(
+    SRCS ${upstream_srcs} ${port_srcs}
+    INCLUDE_DIRS port
+    PRIV_INCLUDE_DIRS plugin
+    PRIV_REQUIRES ${requires}
+    LDFRAGMENTS linker.lf
+)
+
+# Upstream's defines, without the two install paths (they hold shell
+# variables, and the badge has no install prefix).
+separate_arguments(defines UNIX_COMMAND "${defines_text}")
+list(FILTER defines EXCLUDE REGEX "^-D(DATA_PATH|PLUGIN_DIRECTORY)=")
+
+# What upstream's own Makefile gives every file: its config.h and the
+# generated engine tables in the configure folder, then the source tree.
+set(scummvm_opts
+    -DHAVE_CONFIG_H
+    ${defines}
+    -DPOSIX
+    -D_GNU_SOURCE
+    -I${CFG}
+    -I${S}
+    -I${S}/engines
+    -std=gnu++17
+    # Upstream's own switches for small ports (configure sets them for the
+    # Nintendo DS, GP2X and others): the builtin GUI theme without
+    # anti-aliasing, and no --help text.
+    -DDISABLE_FANCY_THEMES
+    -DDISABLE_HELP_STRINGS
+    -DDISABLE_MAME_OPL
+)
+if(SCUMMVM_RELEASE)
+    # No text for warning() and debug() in a release: their strings take
+    # room in AppFS. error() keeps its text.
+    list(APPEND scummvm_opts -DDISABLE_TEXT_CONSOLE)
+endif()
+# Upstream code is not ours to fix: no warnings. -Os: the whole of ScummVM
+# must fit in AppFS next to the other apps, and most of it runs seldom.
+set_source_files_properties(${upstream_srcs} PROPERTIES COMPILE_OPTIONS "${scummvm_opts};-w;-Os")
+# Except the pixel loops every 16-bit game runs each frame: at -Os the
+# PixelFormat helpers (isCLUT8, rBits, expand) are not inlined, and blits
+# that convert formats call them for every pixel (Zork Nemesis profile of
+# 2026-12-09).
+set(hot_srcs ${upstream_srcs})
+# And TinyGL, which draws every pixel of Grim Fandango.
+list(FILTER hot_srcs INCLUDE REGEX "/graphics/(managed_surface|surface|blit/[a-z0-9_-]+|tinygl/[a-z0-9_-]+)\\.cpp$")
+set_source_files_properties(${hot_srcs} PROPERTIES COMPILE_OPTIONS "${scummvm_opts};-w;-O2")
+# The detection sees the copy of the tables with the test pack's entry.
+set_source_files_properties(${S}/engines/grim/detection.cpp PROPERTIES COMPILE_OPTIONS
+    "-I${patched_dir}/detect;${scummvm_opts};-w;-Os")
+# A patched copy finds the headers next to the original.
+foreach(f ${grim_patched_srcs})
+    get_filename_component(d ${f} DIRECTORY)
+    set_source_files_properties(${patched_dir}/${f} PROPERTIES COMPILE_OPTIONS "${scummvm_opts};-w;-O2;-DFORBIDDEN_SYMBOL_ALLOW_ALL;-I${S}/${d}")
+endforeach()
+# The backend sees upstream's headers the same way.
+set(port_cpp_srcs ${port_srcs})
+list(FILTER port_cpp_srcs INCLUDE REGEX "\\.cpp$")
+set_source_files_properties(${port_cpp_srcs} PROPERTIES COMPILE_OPTIONS "${scummvm_opts};-O2;-Wno-reorder")
+
+if(SCUMMVM_RELEASE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SCUMMVM_RELEASE)
+endif()
+
+# ---- Engine plugins ----
+#
+# Each plugin is a static library here, compiled like the rest of ScummVM
+# but with -O2 (it runs from PSRAM, and its size no longer counts against
+# AppFS). The main project's CMakeLists.txt links it after the app
+# (plugin/link_plugin.py). The app must keep every function a plugin calls:
+# plugin_externs.rsp lists them for the app's link.
+set(SCUMMVM_PLUGIN_AREA_KB 3456 CACHE STRING "Size of the PSRAM area that holds the engine plugin")
+if(scummvm_plugins)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE SCUMMVM_PLUGIN_AREA_KB=${SCUMMVM_PLUGIN_AREA_KB})
+    set(plugin_libs "")
+    set(plugin_targets "")
+    foreach(name ${scummvm_plugins})
+        add_library(svm_plugin_${name} STATIC EXCLUDE_FROM_ALL ${plugin_srcs_${name}})
+        foreach(src ${plugin_srcs_${name}})
+            if(NOT src MATCHES "^${patched_dir}/")
+                set_source_files_properties(${src} PROPERTIES COMPILE_OPTIONS "${scummvm_opts};-w;-O2")
+            endif()
+        endforeach()
+        if(SCUMMVM_RELEASE)
+            target_compile_definitions(svm_plugin_${name} PRIVATE SCUMMVM_RELEASE)
+        endif()
+        if(name STREQUAL "grim")
+            # The timed run (port/grim_test.cpp) is part of the plugin: it
+            # needs the engine's own objects.
+            target_sources(svm_plugin_grim PRIVATE port/grim_test.cpp)
+            set_source_files_properties(port/grim_test.cpp PROPERTIES COMPILE_OPTIONS
+                "${scummvm_opts};-O2;-Wno-reorder;-DFORBIDDEN_SYMBOL_ALLOW_ALL;-I${CMAKE_CURRENT_LIST_DIR}/port")
+        endif()
+        list(APPEND plugin_libs $<TARGET_FILE:svm_plugin_${name}>)
+        if(name IN_LIST freetype_plugins)
+            # ScummVM's TrueType code with FreeType on, and the FreeType
+            # library itself (the main project's CMakeLists.txt links it in).
+            target_sources(svm_plugin_${name} PRIVATE ${S}/graphics/fonts/ttf.cpp ${S}/graphics/fonts/freetype.cpp)
+            target_compile_definitions(svm_plugin_${name} PRIVATE USE_FREETYPE2)
+            target_include_directories(svm_plugin_${name} PRIVATE
+                $<TARGET_PROPERTY:freetype,INTERFACE_INCLUDE_DIRECTORIES>)
+            add_dependencies(svm_plugin_${name} freetype)
+            list(APPEND plugin_libs $<TARGET_FILE:freetype>)
+            set_property(GLOBAL APPEND PROPERTY SCUMMVM_FREETYPE_PLUGINS ${name})
+        endif()
+        list(APPEND plugin_targets svm_plugin_${name})
+    endforeach()
+    add_library(svm_plugin_head OBJECT EXCLUDE_FROM_ALL plugin/plugin_head.c)
+    target_include_directories(svm_plugin_head PRIVATE plugin)
+
+    idf_build_get_property(python PYTHON)
+    get_filename_component(tool_dir ${CMAKE_C_COMPILER} DIRECTORY)
+    set(nm ${tool_dir}/riscv32-esp-elf-nm)
+    set(externs ${CMAKE_CURRENT_BINARY_DIR}/plugin_externs.rsp)
+    add_custom_command(OUTPUT ${externs}
+        COMMAND ${python} ${CMAKE_CURRENT_LIST_DIR}/plugin/plugin_externs.py --nm ${nm} --out ${externs} ${plugin_libs}
+        DEPENDS ${CMAKE_CURRENT_LIST_DIR}/plugin/plugin_externs.py ${plugin_targets}
+        COMMENT "Listing what the ScummVM plugins use from the app"
+        VERBATIM)
+    add_custom_target(svm_plugin_externs DEPENDS ${externs})
+
+    # For the main project's CMakeLists.txt
+    set_property(GLOBAL PROPERTY SCUMMVM_PLUGINS ${scummvm_plugins})
+    set_property(GLOBAL PROPERTY SCUMMVM_PLUGIN_EXTERNS ${externs})
+    set_property(GLOBAL PROPERTY SCUMMVM_PLUGIN_DIR ${CMAKE_CURRENT_LIST_DIR}/plugin)
+endif()
+
+# exit() goes back to the launcher (port/tanmatsu_system.cpp).
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=exit")
+# The panel driver's callbacks go through port/panel_refresh.c, for the
+# refresh signal that ends the wait after a flip (port/display.c).
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_lcd_dpi_panel_register_event_callbacks")
+# Big reads from the SD card skip stdio, into an aligned buffer (port/fastread.c).
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=fread")
+# "Is this file there?" from folder listings in RAM, kept read handles of
+# big files, and what empties both (port/dircache.c).
+foreach(sym access fopen fclose open unlink rename mkdir rmdir)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=${sym}")
+endforeach()
+# Keep a crash report for the next run (port/crashlog.c)
+if(NOT SCUMMVM_RELEASE)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
+endif()

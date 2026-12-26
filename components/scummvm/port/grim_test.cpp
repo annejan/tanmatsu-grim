@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// A timed run with nobody at the badge, part of the engine plugin. With a
+// file /sd/grim/test.txt on the card (main/main.c sets GRIM_TEST), the game
+// is taken to the casino and to the docks with the script lines that
+// scout/mkscript.py used on the PC, Manny turns on the spot for a while, and
+// every phase ends with a line in the log: turns of the main loop, time,
+// the worst turn, pictures shown and free PSRAM. Then the app quits to the
+// launcher.
+
+#include "common/events.h"
+#include "common/system.h"
+#include "engines/grim/grim.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include "grim_port.h"
+
+namespace {
+
+enum Act { kNone, kLua, kLeftDown, kLeftUp, kQuit };
+
+struct Phase {
+    const char *name;
+    uint32 ms; // counted from the first turn of the phase
+    Act act;   // done at its start
+    const char *lua;
+};
+
+const Phase kPhases[] = {
+    {"office", 15000, kNone, nullptr},
+    {"load_cn", 3000, kLua, "start_script(function() cn:switch_to_set() manny:put_in_set(cn) manny:setpos(0,0,0) end)"},
+    {"idle_cn", 12000, kNone, nullptr},
+    {"turn_cn", 6000, kLeftDown, nullptr},
+    {"still_cn", 10000, kLeftUp, nullptr},
+    {"load_dd", 3000, kLua, "start_script(function() dd:switch_to_set() manny:put_in_set(dd) manny:setpos(0,0,0) end)"},
+    {"idle_dd", 12000, kNone, nullptr},
+    {"turn_dd", 6000, kLeftDown, nullptr},
+    {"still_dd", 10000, kLeftUp, nullptr},
+    {"end", 0, kQuit, nullptr},
+};
+
+int s_phase = -1;
+int64_t s_phaseStart, s_last;
+uint32 s_turns, s_worstUs, s_pictures, s_presentUs;
+bool s_inHook;
+
+void key(bool down) {
+    Common::Event e;
+    e.type = down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP;
+    e.kbd.keycode = Common::KEYCODE_LEFT;
+    e.kbd.ascii = 0;
+    e.kbd.flags = 0;
+    g_system->getEventManager()->pushEvent(e);
+}
+
+void begin(int phase, int64_t now) {
+    s_phase = phase;
+    s_phaseStart = s_last = now;
+    s_turns = 0;
+    s_worstUs = 0;
+    s_pictures = grim_port_pictures;
+    s_presentUs = grim_port_present_us;
+    const Phase &p = kPhases[phase];
+    switch (p.act) {
+    case kLua:
+        Grim::g_grim->debugLua(p.lua);
+        break;
+    case kLeftDown:
+        key(true);
+        break;
+    case kLeftUp:
+        key(false);
+        break;
+    case kQuit: {
+        char line[200];
+        snprintf(line, sizeof(line), "GRIMTEST end: psram free %u lowest %u largest %u, internal free %u largest %u",
+                 (unsigned)grim_port_psram_free(), (unsigned)grim_port_psram_lowest(),
+                 (unsigned)grim_port_psram_largest(), (unsigned)grim_port_internal_free(),
+                 (unsigned)grim_port_internal_largest());
+        grim_port_log(line);
+        Common::Event e;
+        e.type = Common::EVENT_QUIT;
+        g_system->getEventManager()->pushEvent(e);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void hook() {
+    if (s_inHook || Grim::g_grim == nullptr)
+        return;
+    s_inHook = true;
+    const int64_t now = grim_port_us();
+    if (s_phase < 0) {
+        char line[160];
+        snprintf(line, sizeof(line), "GRIMTEST start: psram free %u lowest %u largest %u, internal free %u largest %u",
+                 (unsigned)grim_port_psram_free(), (unsigned)grim_port_psram_lowest(),
+                 (unsigned)grim_port_psram_largest(), (unsigned)grim_port_internal_free(),
+                 (unsigned)grim_port_internal_largest());
+        grim_port_log(line);
+        begin(0, grim_port_us());
+        s_inHook = false;
+        return;
+    }
+    const Phase &p = kPhases[s_phase];
+    if (p.act == kQuit) {
+        s_inHook = false;
+        return;
+    }
+    const uint32 turn = (uint32)(now - s_last);
+    s_last = now;
+    s_turns++;
+    if (turn > s_worstUs)
+        s_worstUs = turn;
+    const uint32 ms = (uint32)((now - s_phaseStart) / 1000);
+    if (ms >= p.ms) {
+        const uint32 pictures = grim_port_pictures - s_pictures;
+        const uint32 presentUs = grim_port_present_us - s_presentUs;
+        char line[240];
+        snprintf(line, sizeof(line),
+                 "GRIMTEST %s: %u turns in %u ms = %u.%02u a second, worst %u ms, %u pictures, present %u us each, "
+                 "psram free %u lowest %u",
+                 p.name, (unsigned)s_turns, (unsigned)ms, (unsigned)(s_turns * 1000 / ms),
+                 (unsigned)(s_turns * 100000ull / ms % 100), (unsigned)(s_worstUs / 1000), (unsigned)pictures,
+                 (unsigned)(pictures ? presentUs / pictures : 0), (unsigned)grim_port_psram_free(),
+                 (unsigned)grim_port_psram_lowest());
+        grim_port_log(line);
+        begin(s_phase + 1, grim_port_us());
+    }
+    s_inHook = false;
+}
+
+struct Install {
+    Install() {
+        if (getenv("GRIM_TEST") != nullptr)
+            grim_port_loop_hook = hook;
+    }
+} s_install;
+
+} // namespace

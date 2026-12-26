@@ -10,5 +10,5 @@ name=$1; script=$2; shift 2
 export DBUS_SESSION_BUS_ADDRESS=disabled: DBUS_SYSTEM_BUS_ADDRESS=disabled:
 mkdir -p $R/saves
 cd $R && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy GRIM_STEP_MS=${STEP:-66} GRIM_SCRIPT=$script GRIM_LOG=$R/out/$name.log \
-  taskset -c 11 "$@" $B --config=$R/home/scummvm.ini --renderer=software --path=$R/remastered --debuglevel=${DBG:-2} --joystick=-1 --savepath=$R/saves $EXTRA grim:grim > $R/out/$name.out 2>&1
+  taskset -c 11 "$@" $B --config=$R/home/scummvm.ini --renderer=software --path=${DATA:-$R/remastered} --debuglevel=${DBG:-2} --joystick=-1 --savepath=$R/saves $EXTRA grim:grim > $R/out/$name.out 2>&1
 echo rc=$?
