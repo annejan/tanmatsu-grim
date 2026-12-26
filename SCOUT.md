@@ -3,6 +3,11 @@
 Date: 2026-12-26. Work on the PC only. Nothing ran on the badge. The ScummVM
 port (`~/Projects/tanmatsu-scummvm`, ScummVM v2026.4.0) was read, not changed.
 
+**Later rounds changed the result. The third round (at the end of this file)
+measures the memory cuts in a 32-bit build: 24.2 MB against a limit of 25.2 MB,
+a go for memory on the PC, with conditions. The verdict below is the first
+round's.**
+
 ## Verdict
 
 **No-go as a plugin of the port as it is. A go is possible only as a large
@@ -559,9 +564,307 @@ judged.
   board with 64 MB of PSRAM.
 - No estimate of the work is given, because the result is not a go.
 
+# Third round: the cuts built and measured (2026-12-26)
+
+After the second no-go the owner asked for more options. Two read-only studies
+(`studies/`) found more memory on paper. This round builds those cuts in the
+32-bit PC build and measures them. Nothing ran on the badge.
+
+## Verdict of the third round
+
+**Memory: go, measured on the PC.** With the six cuts and packed draw calls
+the highest heap in 20 set visits, 10 later points of the game and a save and
+restore is 24.2 MB, against a limit of 25.2 MB. With one more cut (the subtitle
+table as an index, built and measured too) it is 22.7 MB. The no-go of the
+second round was a memory no-go; that reason is gone.
+
+Three things keep it from a plain go:
+
+- Saving must be written in pieces. As the engine is, a save in the casino
+  takes 4.4 MB more for a moment (27.1 MB). The cut is built here and measured:
+  0.3 MB more for a save, 1.2 MB more for a restore.
+- The limit itself comes from one old reading on the badge (30.6 MB of PSRAM
+  free, 2026-12-07). The first thing to do on the badge is to read it again.
+- Speed did not change: 6.5 fps at the docks and 8.5 fps in the casino on one
+  core (central factor). The rasteriser on the second core, or the small
+  renderer, is still needed for the busy sets.
+
+## Which room figure is right
+
+The two studies disagree on the room for the engine.
+
+- 25.2-26.4 MB (`studies/trimming.json`): starts from ScummVM's own badge
+  reading, 30.6 MB of PSRAM free at the end of a Beneath a Steel Sky game
+  (`tanmatsu-scummvm/NOTES.md:95-98`), and takes off the 4.19 MB plugin area,
+  0.14 MB for larger buffers, 0.2-0.35 MB of later costs and a reserve of
+  0.5-0.9 MB for fragmentation.
+- 23.5-24.5 MB (`studies/routes.json`): my own 21-22 MB of the second round
+  plus 2.5 MB for a plugin area of 1.5 MB.
+
+The first is right. The second inherits my wrong start value: 28.4 MB was a
+Duke3D reading, and I took off 2.9 MB of 640x480 buffers that a 320x240 build
+does not have. Its 2.5 MB is also not available in this design: a 1.5 MB
+plugin area holds the engine only when TinyGL (1.65 MB of code) is gone.
+Corrected in the same way, the second figure would be about 27.8 MB with the
+small renderer, not 23.5. Both rest on one rounded reading of a build that is
+19 days old. This report uses 25.2 MB as the limit and also shows 23.5 MB.
+
+## What was built
+
+All switches are environment variables of the patched build
+(`scout/classic-path.patch`, made by `scout/apply-cuts.py` and
+`apply-cuts3.py` to `apply-cuts6.py`). The second round's switches stay on in
+every run: `GRIM_DIV=2 GRIM_NEAREST=1 GRIM_LEAN=1 GRIM_ONELANG=1`.
+
+Step 1, six cuts:
+
+| Switch | What it does |
+|---|---|
+| `GRIM_FREEMOVIE` | Frees the decoder and both pictures of a movie that has ended, and stops a movie that still plays at a set change. |
+| `GRIM_FLUSH` | Empties TinyGL's two draw-call lists and its texture leftovers before and after a set change. |
+| `GRIM_NOCACHE` | Does not keep a copy of each file that was read (fonts stay). |
+| `GRIM_ONEBM` | Halves each image of a bitmap as soon as it is unpacked, not all of them at the end. |
+| `GRIM_KEYPACK` | Keeps keyframes packed: a channel that never changes is stored once. The arithmetic is the same. |
+| `GRIM_TEX8` | Keeps textures as 8-bit indices with their palette, not as 32-bit texels. |
+
+Step 2, `GRIM_DCPACK`: a draw call keeps a pointer to its state, and calls
+with the same state share one block (372 bytes each before). A vertex that is
+inside the screen keeps 28 bytes (the integer screen point, which is all the
+rasteriser reads) in place of 156. A call with clipped vertices keeps 68 bytes
+a vertex (what the clipper reads as well). Both lists stay. The two draw-call
+memories are 640 KB each (`GRIM_DCMEM=640`) in place of 3,072 KB.
+
+Two more, outside the plan:
+
+- `GRIM_SUBTAB`: the subtitle table (9,632 lines, 1.7 MB as a string map) is
+  an index of 16 bytes a line; a lookup reads the text from the file.
+- `GRIM_SAVESTREAM`: a save game is written and read through a 64 KB window,
+  not one whole section in memory. The file is not compressed (3.7 MB in place
+  of 0.9 MB); the layout is the same.
+
+The Lua tables were not touched.
+
+## How it was measured
+
+- 32-bit build (`build-host32/`), one core. The heap is counted by the
+  harness's own `malloc` (usable size plus one word a block), without the
+  blocks that SDL itself asks for. MB is 10^6 bytes.
+- Tour (`scout/tour3.sh`): a new game, then 19 sets by a forced set change
+  (the exit scripts run), 280 frames in each, then the office again and the
+  casino again. "Load" is the highest heap while the set loads, "after" the
+  highest until the next set change.
+- Later points of the game (`scout/jumps.sh`): the game has a developer jump
+  (`jump_script("<code>")` in `_system.lua`) that sets the puzzle state of a
+  later point and goes there. Ten codes work from a new game: `gb tc sd cr gh
+  tp tf dm mf ts`, with the right costumes (the sailor suit, the last year).
+  Each is one run. A save game made by play was not available, and a save made
+  by script holds no more than these states.
+- The harness now gives the same frames in two runs. It did not before: SDL
+  asks udev and D-Bus at start, the answers differ in length, the heap
+  addresses move, and Lua 3.1 orders its tables by address. Fixed with
+  `--joystick=-1`, both buses unreachable and a fixed `rand()` (`scout/run.sh`,
+  `scout/hook.cpp`).
+
+## Memory: measured peaks
+
+MB, 32-bit, without SDL. Full tables: `results/heap-round3.txt`.
+
+| Set | Before, load / after | Step 1, load / after | Step 2, load / after | With subtitle index |
+|---|---:|---:|---:|---:|
+| office (start) | 28.25 | 26.74 | 21.76 | 20.19 |
+| roof (rf) | 31.87 / 29.00 | 25.93 / 25.17 | 20.95 / 20.20 | 19.39 / 18.63 |
+| casino (cn) | 38.16 / 35.64 | 28.79 / 27.90 | 23.81 / 22.95 | 22.24 / 21.39 |
+| street (st) | 35.53 / 30.68 | 27.85 / 25.30 | 22.90 / 20.33 | 21.34 / 18.77 |
+| docks (dd) | 33.57 / 32.54 | 27.97 / 27.32 | 22.99 / 22.34 | 21.43 / 20.75 |
+| festival (fe) | 32.26 / 28.77 | 27.07 / 24.57 | 22.17 / 19.60 | 20.59 / 18.03 |
+| lo | 28.64 / 27.50 | 24.44 / 23.92 | 19.46 / 18.95 | 17.90 / 17.38 |
+| pk | 29.50 / 29.07 | 25.25 / 24.34 | 20.27 / 19.36 | 18.70 / 17.79 |
+| ga | 30.40 / 29.23 | 25.38 / 24.53 | 20.40 / 19.56 | 18.84 / 17.99 |
+| tu | 29.12 / 28.07 | 24.42 / 23.45 | 19.44 / 18.47 | 17.88 / 16.91 |
+| le | 30.52 / 28.97 | 24.74 / 23.95 | 19.77 / 18.95 | 18.20 / 17.41 |
+| hq | 31.90 / 32.11 | 25.69 / 25.87 | 20.71 / 20.89 | 19.09 / 19.33 |
+| bk | 31.85 / 29.25 | 25.10 / 24.01 | 20.12 / 19.03 | 18.56 / 17.47 |
+| ce | 30.49 / 29.25 | 24.88 / 24.01 | 19.90 / 19.03 | 18.34 / 17.47 |
+| hh | 30.97 / 29.94 | 25.18 / 24.36 | 20.20 / 19.38 | 18.64 / 17.82 |
+| ks | 30.77 / 29.70 | 24.92 / 24.02 | 19.94 / 19.04 | 18.38 / 17.48 |
+| bw | 31.22 / 29.87 | 25.22 / 24.19 | 20.24 / 19.21 | 18.67 / 17.65 |
+| lm | 32.10 / 31.22 | 25.49 / 24.82 | 20.52 / 19.85 | 18.95 / 18.28 |
+| office again | 36.43 / 30.86 | 26.38 / 25.33 | 21.40 / 20.35 | 19.84 / 18.79 |
+| casino again | 39.25 / 36.93 | 29.19 / 28.51 | 24.21 / 23.48 | 22.65 / 21.89 |
+| **highest** | **39.25** | **29.19** | **24.21** | **22.65** |
+
+The casino is reached here by a normal set change, twice. The second visit is
+the highest point of every run.
+
+Later points of the game, highest heap of the run (jump and after):
+
+| Jump | Before | Step 1 | Step 2 | With subtitle index |
+|---|---:|---:|---:|---:|
+| gb | 30.94 | 25.35 | 20.37 | 18.81 |
+| tc | 30.22 | 24.95 | 19.97 | 18.40 |
+| sd | 29.42 | 24.95 | 19.97 | 18.40 |
+| cr | 30.72 | 24.95 | 19.97 | 18.40 |
+| gh | 32.80 | 25.70 | 20.72 | 19.16 |
+| tp | 33.00 | 25.82 | 20.85 | 19.28 |
+| tf | 35.12 | 26.43 | 21.45 | 19.88 |
+| dm | 32.67 | 25.66 | 20.68 | 19.11 |
+| mf | 33.44 | 26.17 | 21.19 | 19.63 |
+| ts | 35.97 | 27.81 | 22.83 | 21.27 |
+
+The stop rules of the round:
+
+- Step 1: every peak at most 29.4 MB. Measured 29.19 MB: on to step 2. The
+  Lua-table cut was not needed and was not made.
+- Step 2: 25.2 MB for a go. Measured 24.21 MB: 0.99 MB under in the worst
+  place (the second casino load), 2.2 MB or more under in every other set.
+- Against 23.5 MB: both casino loads are over (23.81 and 24.21 MB, by 0.31 and
+  0.71 MB). The casino after the load (22.95 and 23.48 MB) and every other set
+  and jump are under. With the subtitle index everything is under: the highest
+  is 22.65 MB, 0.85 MB under 23.5 and 2.55 MB under 25.2.
+
+With 768 KB draw-call memories every figure of step 2 is 0.26 MB higher
+(highest 24.47 MB).
+
+### Draw-call memory
+
+The most that one frame needs of one memory, KB:
+
+| Set | Not packed | Packed |
+|---|---:|---:|
+| street | 2,493 | 515 |
+| docks | 2,268 | 464 |
+| hq | 2,254 | 562 |
+| casino | 2,034 | 355 |
+| ce | 1,750 | 483 |
+| roof | 1,585 | 272 |
+| ts (jump) | 1,606 | 436 |
+| office | 863 | 147 |
+
+The tour runs without an "Allocator out of memory" at 576 KB; 640 KB leaves
+14 % over the worst frame found (562 KB). A set that was not visited can need
+more, and today a full memory is a fatal error: the port must draw the list
+early when the memory is full, not stop.
+
+### What each cut gave
+
+One cut at a time on top of "before" (`results/heap-round3.txt`):
+
+| Cut | Estimate of the study | Measured |
+|---|---|---|
+| Free finished movies | 1.7 | 1.76 in the three sets after the office (roof, casino, street), 0 later: the engine frees the movie itself when the next one plays. 0 at the highest peak. |
+| Flush TinyGL at a set change | 1.2-2.2 | 1.0-2.3 while a set loads (2.33 at the highest peak), 0 after the load. |
+| No raw file cache | 0.7-3.1 | 0.7 at the start, growing to 4.7 by the end of the tour: the cache grows with every set. The largest single gain. |
+| Bitmaps one at a time | 2.3-2.5 (roof), 5 (office) | 0.24 at the roof load, 3.25 at the return to the office, 0 elsewhere. |
+| Packed keyframes | 2.4-3.4 (casino) | 1.86 in the casino, 0.3-1.0 elsewhere. Less than the estimate. |
+| 8-bit textures | 0.18-1.82 | 0.17-1.98 (1.22 at the highest peak). |
+| Packed draw calls | 4.2-5.7 | 4.98 with 640 KB memories, 4.72 with 768 KB. |
+| All six | casino about 27.3, office again about 26.5 | casino 28.5 after the load (29.2 while it loads), office again 25.3 (26.4). |
+| Subtitle index | 1.05-1.6 | 1.56 |
+
+### Save and restore
+
+In the casino, step 2 build (`results/heap-round3.txt`):
+
+| | Before the save | Highest in the save | Highest in the restore |
+|---|---:|---:|---:|
+| Engine as it is | 22.89 | 27.08 | 26.72 |
+| In pieces (`GRIM_SAVESTREAM`) | 22.89 | 23.13 | 23.99 |
+| In pieces, with subtitle index | 21.33 | 21.56 | 22.43 |
+
+Without the cut a save is over 25.2 MB in the casino and at the docks. The
+picture after a restore is right (looked at). A side effect found on the way:
+the lean-bitmap switch of the second round freed the pixels of the save-game
+screenshot and the save crashed; fixed in `apply-cuts6.py`.
+
+## Pictures
+
+28 scenes were compared with the build before the cuts, byte for byte
+(`scout/cmpshots.py`, `results/pictures-round3.txt`): one screenshot in each
+of the 18 sets of the tour and one after each of the 10 jumps.
+
+- The same run twice: 18 of 18 the same.
+- All cuts (step 2, also with the subtitle index): 12 of 18 sets and 10 of 10
+  jumps the same, byte for byte.
+- Six sets differ: casino, docks, festival, hq, le, street, in 0.04-1.4 % of
+  the pixels. I looked at all six (before, after, difference): in each it is
+  one or two moving figures in another phase of their idle animation (two
+  players in the casino, the clown at the festival, pigeons). Background,
+  textures and the other figures are the same.
+- The cause is not a cut. A control run with no cut and only larger draw-call
+  memories (which moves the heap) differs in the same six sets by the same
+  amount, and so does every single cut, also the three that touch no pixel
+  (no file cache, flush, bitmaps one at a time). These sets have idle scripts
+  whose order follows Lua's table order, and that follows heap addresses.
+- The subtitle index was checked inside the game: all 9,632 entries of the
+  map looked up through the index, 0 differ. No screenshot has text in it.
+
+Sheets for the owner (not in git): `~/scout-data/grim-shots/round3-*.png`.
+
+## Speed
+
+Instructions a frame on the PC (64-bit build, 320x240, median of 60 frames,
+millions; `results/frames-round3.txt`):
+
+| Scene | Before | Step 1 | Step 2 | fps on the P4, central / pessimistic |
+|---|---:|---:|---:|---|
+| Office | 6.15 | 6.15 | 5.91 | 30 / 17 |
+| Festival, turning | 14.21 | 15.03 | 14.11 | 12.7 / 7.1 |
+| Roof | 18.46 | 20.39 | 19.08 | 9.4 / 5.2 |
+| Street | 18.86 | 19.72 | 18.57 | 9.6 / 5.4 |
+| Casino, turning | 23.61 | 24.24 | 21.07 | 8.5 / 4.7 |
+| Docks | 29.28 | 31.45 | 27.40 | 6.5 / 3.6 |
+
+The six cuts cost 3-10 % (palette lookups, packed keyframes); packed draw
+calls give that back and a little more. The factor is the one of the earlier
+rounds (5.6 ms a million instructions central, 10 ms pessimistic, from the
+PicoDrive and OpenTTD scouts) and is not measured for this engine.
+
+## The three routes that were left out
+
+- Small renderer in place of TinyGL: not needed for memory. Still wanted for
+  speed: the docks are at 6.5 fps on one core, and the second round measured
+  about 11 fps with the rasteriser on the second core. One of the two is
+  needed for the busy sets.
+- Engine code mapped from flash: not needed. The plugin is 2.6-3.1 MB, with
+  FreeType 3.0-3.6 MB, of the 4.19 MB area.
+- Script paging: not needed. All 124 set scripts are in memory from the start
+  and the figures above include them.
+
+## Not measured
+
+- The free PSRAM on the badge today, and the heap on the badge's allocator
+  with these cuts (the study measured a reserve of 0.5-0.9 MB with the second
+  round's build; it is inside the 25.2 MB).
+- A long game. The casino after its load is 0.53 MB higher on the second
+  visit, 17 sets later (22.95 and 23.48 MB): about 0.03 MB a set visited. If
+  that goes on for all of about 100 sets it is 2.5 MB or more, which the step 2
+  build does not have (0.99 MB) and the build with the subtitle index only
+  just has (2.55 MB). What grows was not found.
+- Sets outside the 19 of the tour and the 10 jumps, and their draw-call need.
+- Time for a frame on the P4, and the two-core split.
+- Movies at 640x480 inside a scene, text on screen at half size, sound.
+- The Lua-table cut (0.35-1.05 MB on paper) was not built: a reserve.
+
+## Files of the third round
+
+- `scout/apply-cuts3.py` (six cuts), `apply-cuts4.py` (packed draw calls),
+  `apply-cuts5.py` (subtitle index), `apply-cuts6.py` (save in pieces);
+  `scout/classic-path.patch` is the result of all of them.
+- `scout/tour3.sh`, `jumps.sh`, `batch3.sh`, `batch3b.sh`, `frames3.sh`: the runs.
+- `scout/peaks.py`, `gains.py`, `heapstats.py`, `cmpshots.py`: the tables.
+- `scout/hook.cpp`: heap without SDL, draw-call memory a frame, fixed
+  `rand()`, `save` and `load` commands, an allocation trace (`GRIM_MTRACE`)
+  and a frame hash (`GRIM_FBHASH`) that found the udev and D-Bus cause.
+- `results/heap-round3.txt`, `pictures-round3.txt`, `frames-round3.txt`.
+- `studies/`: the two studies and a summary.
+
 What can be deleted (nothing was deleted):
 
 - `~/scout-data/grim-remastered/` (2.7 GB, unpacked game data)
-- `~/scout-data/grim-run/` (links, logs, callgrind and massif output)
+- `~/scout-data/grim-run/` (links, logs, screenshots of every run, two save games, callgrind and massif output)
 - `~/Projects/tanmatsu-grim/build-host/`, `build-host32/`, `build-rv32/` (not in git)
+- `~/.local/share/scummvm/`: made by ScummVM itself on its first
+  run of this scout (02:38). It holds only `saves/grim.008` and `saves/grim.009`,
+  20 bytes each, from a save test of the third round that used the default save
+  folder by mistake. Later runs save in `~/scout-data/grim-run/saves/`.
 - Keep `~/scout-data/grim-shots/` until the owner has seen it.

@@ -1,0 +1,36 @@
+# f_base: GRIM_DCMEM=3072
+w1_mo_video   100 frames  median   6.13  mean   8.68  p95  14.03  max   16.22  sum    867.7
+w2_mo_idle     60 frames  median   6.15  mean   8.33  p95  14.55  max   15.01  sum    500.1
+w3_fe_turn     60 frames  median  14.21  mean  14.09  p95  15.59  max   15.75  sum    845.3
+w4_rf_idle     60 frames  median  18.46  mean  18.35  p95  20.41  max   23.73  sum   1101.3
+w5_load_st     13 frames  median  18.84  mean  36.56  p95  62.91  max  210.36  sum    475.2
+w6_st_idle     60 frames  median  18.86  mean  19.01  p95  20.47  max   24.48  sum   1140.5
+w7_cn_turn     60 frames  median  23.61  mean  24.14  p95  25.79  max   37.42  sum   1448.2
+w8_dd_idle     60 frames  median  29.28  mean  29.53  p95  36.45  max   63.16  sum   1771.6
+# f_six: GRIM_DCMEM=3072 GRIM_FREEMOVIE=1 GRIM_FLUSH=1 GRIM_NOCACHE=1 GRIM_ONEBM=1 GRIM_KEYPACK=1 GRIM_TEX8=1
+w1_mo_video   100 frames  median   6.13  mean   8.88  p95  14.81  max   17.58  sum    887.7
+w2_mo_idle     60 frames  median   6.15  mean   8.42  p95  15.19  max   16.00  sum    505.3
+w3_fe_turn     60 frames  median  15.03  mean  14.94  p95  16.44  max   17.12  sum    896.4
+w4_rf_idle     60 frames  median  20.39  mean  19.72  p95  21.18  max   23.20  sum   1183.3
+w5_load_st     13 frames  median  19.70  mean  38.27  p95  55.33  max  232.36  sum    497.5
+w6_st_idle     60 frames  median  19.72  mean  19.53  p95  20.75  max   22.48  sum   1171.6
+w7_cn_turn     60 frames  median  24.24  mean  24.60  p95  26.93  max   36.68  sum   1476.1
+w8_dd_idle     60 frames  median  31.45  mean  30.14  p95  38.45  max   68.24  sum   1808.1
+# f_pack: GRIM_DCMEM=640 GRIM_FREEMOVIE=1 GRIM_FLUSH=1 GRIM_NOCACHE=1 GRIM_ONEBM=1 GRIM_KEYPACK=1 GRIM_TEX8=1 GRIM_DCPACK=1
+w1_mo_video   100 frames  median   5.89  mean   8.55  p95  14.71  max   15.99  sum    855.3
+w2_mo_idle     60 frames  median   5.91  mean   8.31  p95  15.30  max   16.98  sum    498.8
+w3_fe_turn     60 frames  median  14.11  mean  14.11  p95  15.85  max   16.48  sum    846.7
+w4_rf_idle     60 frames  median  19.08  mean  18.69  p95  20.00  max   22.85  sum   1121.2
+w5_load_st     13 frames  median  20.09  mean  38.98  p95  56.07  max  232.00  sum    506.8
+w6_st_idle     60 frames  median  18.57  mean  18.84  p95  21.18  max   22.24  sum   1130.4
+w7_cn_turn     60 frames  median  21.07  mean  22.13  p95  26.10  max   34.83  sum   1327.6
+w8_dd_idle     60 frames  median  27.40  mean  28.71  p95  37.61  max   71.96  sum   1722.3
+# f_packonly: GRIM_DCMEM=3072 GRIM_DCPACK=1
+w1_mo_video   100 frames  median   5.89  mean   8.79  p95  14.84  max   16.64  sum    878.7
+w2_mo_idle     60 frames  median   5.91  mean   8.55  p95  15.49  max   16.25  sum    513.0
+w3_fe_turn     60 frames  median  13.89  mean  14.17  p95  16.32  max   17.07  sum    850.1
+w4_rf_idle     60 frames  median  19.19  mean  18.87  p95  20.89  max   23.14  sum   1131.9
+w5_load_st     13 frames  median  18.68  mean  37.05  p95  63.66  max  212.35  sum    481.7
+w6_st_idle     60 frames  median  19.06  mean  19.12  p95  20.31  max   22.57  sum   1147.2
+w7_cn_turn     60 frames  median  23.98  mean  24.62  p95  26.30  max   36.46  sum   1477.5
+w8_dd_idle     60 frames  median  29.60  mean  30.04  p95  39.09  max   64.35  sum   1802.5

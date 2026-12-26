@@ -1,0 +1,156 @@
+# Third round, 32-bit build, 320x240 nearest. MB of 10^6 bytes, highest heap without SDL's blocks.
+# load: while the set loads; after: until the next set change. Tour: scout/tour3.sh (forced set changes from a new game).
+# t_base: the second round's cuts. t_six: + the six cuts of step 1. t_pack640: + packed draw calls, two memories of 640 KB.
+# t_pack768: the same with 768 KB. t_sub: t_pack640 + the subtitle table as an index.
+set         | t_base          | t_six           | t_pack640       | t_pack768       | t_sub           | draw calls
+            |   load   after |   load   after |   load   after |   load   after |   load   after | KB
+mo (start)  |  28.25   28.25 |  26.74   26.74 |  21.76   21.76 |  22.02   22.02 |  20.19   20.19 |   147
+rf          |  31.87   29.00 |  25.93   25.17 |  20.95   20.20 |  21.21   20.46 |  19.39   18.63 |   272
+cn          |  38.16   35.64 |  28.79   27.90 |  23.81   22.95 |  24.07   23.21 |  22.24   21.39 |   355
+st          |  35.53   30.68 |  27.85   25.30 |  22.90   20.33 |  23.16   20.60 |  21.34   18.77 |   515
+dd          |  33.57   32.54 |  27.97   27.32 |  22.99   22.34 |  23.26   22.60 |  21.43   20.75 |   460
+fe          |  32.26   28.77 |  27.07   24.57 |  22.17   19.60 |  22.43   19.86 |  20.59   18.03 |   155
+lo          |  28.64   27.50 |  24.44   23.92 |  19.46   18.95 |  19.72   19.21 |  17.90   17.38 |   151
+pk          |  29.50   29.07 |  25.25   24.34 |  20.27   19.36 |  20.53   19.62 |  18.70   17.79 |    97
+ga          |  30.40   29.23 |  25.38   24.53 |  20.40   19.56 |  20.66   19.82 |  18.84   17.99 |   193
+tu          |  29.12   28.07 |  24.42   23.45 |  19.44   18.47 |  19.70   18.73 |  17.88   16.91 |    60
+le          |  30.52   28.97 |  24.74   23.95 |  19.77   18.95 |  20.03   19.21 |  18.20   17.41 |   244
+hq          |  31.90   32.11 |  25.69   25.87 |  20.71   20.89 |  20.97   21.16 |  19.09   19.33 |   562
+bk          |  31.85   29.25 |  25.10   24.01 |  20.12   19.03 |  20.38   19.30 |  18.56   17.47 |   101
+ce          |  30.49   29.25 |  24.88   24.01 |  19.90   19.03 |  20.16   19.29 |  18.34   17.47 |   483
+hh          |  30.97   29.94 |  25.18   24.36 |  20.20   19.38 |  20.47   19.64 |  18.64   17.82 |   104
+ks          |  30.77   29.70 |  24.92   24.02 |  19.94   19.04 |  20.20   19.30 |  18.38   17.48 |   110
+bw          |  31.22   29.87 |  25.22   24.19 |  20.24   19.21 |  20.50   19.47 |  18.67   17.65 |    50
+lm          |  32.10   31.22 |  25.49   24.82 |  20.52   19.85 |  20.78   20.11 |  18.95   18.28 |   231
+mo          |  36.43   30.86 |  26.38   25.33 |  21.40   20.35 |  21.66   20.62 |  19.84   18.79 |   231
+cn          |  39.25   36.93 |  29.19   28.51 |  24.21   23.48 |  24.47   23.75 |  22.65   21.89 |   355
+highest     |  39.25   36.93 |  29.19   28.51 |  24.21   23.48 |  24.47   23.75 |  22.65   21.89
+
+# One cut at a time on top of t_base (t_packonly: packed draw calls with the memories still at 3072 KB)
+set         | t_base          | t_FREEMOVIE     | t_FLUSH         | t_NOCACHE       | t_ONEBM         | t_KEYPACK       | t_TEX8          | draw calls
+            |   load   after |   load   after |   load   after |   load   after |   load   after |   load   after |   load   after | KB
+mo (start)  |  28.25   28.25 |  28.15   28.15 |  28.25   28.25 |  27.57   27.57 |  28.25   28.25 |  27.94   27.94 |  27.78   27.78 |   863
+rf          |  31.87   29.00 |  30.11   27.24 |  29.55   29.00 |  31.16   28.29 |  31.63   29.00 |  31.43   28.56 |  31.39   28.07 |  1585
+cn          |  38.16   35.64 |  36.40   33.91 |  36.38   35.63 |  35.73   33.21 |  38.16   35.63 |  36.42   33.92 |  36.43   33.82 |  2031
+st          |  35.53   30.68 |  33.85   28.93 |  35.58   30.67 |  33.11   28.12 |  35.58   30.67 |  33.87   30.01 |  33.77   30.29 |  2493
+dd          |  33.57   32.54 |  33.57   32.55 |  32.27   32.54 |  30.48   29.47 |  33.57   32.54 |  32.62   31.60 |  33.13   31.34 |  2196
+fe          |  32.26   28.77 |  32.31   28.77 |  32.28   28.76 |  29.17   25.66 |  32.28   28.76 |  31.40   28.05 |  31.14   28.38 |   857
+lo          |  28.64   27.50 |  28.63   27.51 |  28.64   27.50 |  25.53   24.40 |  28.64   27.50 |  27.93   27.20 |  28.25   27.33 |   569
+pk          |  29.50   29.07 |  29.50   29.07 |  28.87   27.93 |  26.39   25.95 |  29.46   29.07 |  29.20   28.76 |  29.32   28.89 |   569
+ga          |  30.40   29.23 |  30.40   29.23 |  30.08   29.23 |  26.48   25.32 |  30.39   29.23 |  29.80   28.63 |  30.23   29.06 |  1136
+tu          |  29.12   28.07 |  29.12   28.07 |  29.12   28.07 |  25.20   24.14 |  29.12   28.07 |  28.75   27.76 |  28.94   27.68 |   357
+le          |  30.52   28.97 |  30.52   28.96 |  29.62   28.96 |  26.53   24.99 |  30.52   28.96 |  30.00   28.46 |  30.14   28.43 |  1202
+hq          |  31.90   32.11 |  31.82   32.11 |  31.33   32.10 |  27.49   27.76 |  31.82   32.05 |  31.12   31.33 |  31.17   31.04 |  2254
+bk          |  31.85   29.25 |  31.85   29.25 |  31.29   29.25 |  27.50   24.91 |  31.84   29.25 |  31.30   28.71 |  30.78   28.90 |   582
+ce          |  30.49   29.25 |  30.49   29.25 |  30.17   29.25 |  26.15   24.90 |  30.44   29.25 |  29.95   28.70 |  30.14   28.90 |  1750
+hh          |  30.97   29.94 |  30.98   29.94 |  30.65   29.94 |  26.53   25.49 |  30.93   29.94 |  30.34   29.30 |  30.62   29.44 |   602
+ks          |  30.77   29.70 |  30.78   29.70 |  30.25   29.70 |  26.33   25.26 |  30.77   29.70 |  30.23   29.16 |  30.27   29.01 |   637
+bw          |  31.22   29.87 |  31.22   29.88 |  30.90   29.87 |  26.77   25.43 |  31.22   29.87 |  30.68   29.33 |  30.53   29.18 |   291
+lm          |  32.10   31.22 |  32.09   31.22 |  31.55   31.22 |  27.43   26.55 |  32.05   31.22 |  31.44   30.57 |  31.40   30.14 |  1334
+mo          |  36.43   30.86 |  36.44   30.86 |  35.42   30.86 |  31.77   26.20 |  33.19   30.86 |  35.89   30.43 |  35.36   30.43 |  1334
+cn          |  39.25   36.93 |  39.25   36.94 |  36.92   36.94 |  34.59   32.26 |  39.25   36.94 |  37.39   35.06 |  38.04   34.95 |  2034
+highest     |  39.25   36.93 |  39.25   36.94 |  36.92   36.94 |  35.73   33.21 |  39.25   36.94 |  37.39   35.06 |  38.04   34.95
+
+# Gain of each run against t_base
+run            load, low-high    after, low-high   at the highest peak (cn, row 20)
+t_FREEMOVIE    -0.05- 1.76 (rf)  -0.01- 1.76 (rf)  -0.00
+t_FLUSH        -0.05- 2.33 (cn)  -0.01- 1.14 (pk)   2.33
+t_NOCACHE       0.68- 4.67 (lm)   0.68- 4.67 (cn)   4.66
+t_ONEBM        -0.05- 3.25 (mo)  -0.01- 0.06 (hq)  -0.00
+t_KEYPACK       0.30- 1.86 (cn)   0.30- 1.87 (cn)   1.86
+t_TEX8          0.17- 1.76 (st)   0.17- 1.98 (cn)   1.22
+t_six           1.52-10.06 (cn)   1.52- 8.42 (cn)  10.06
+t_pack640       6.50-15.04 (cn)   6.50-13.45 (cn)  15.04
+t_pack768       6.23-14.78 (cn)   6.23-13.18 (cn)  14.78
+t_sub           8.06-16.60 (cn)   8.06-15.04 (cn)  16.60
+
+# Draw-call memory with the memories at 3072 KB, not packed (t_six) and packed (t_packonly): last column, KB
+set         | draw calls| draw calls
+mo (start)  |   863|   147
+rf          |  1585|   272
+cn          |  2031|   355
+st          |  2493|   515
+dd          |  2268|   456
+fe          |   857|   155
+lo          |   569|   151
+pk          |   569|    97
+ga          |  1136|   193
+tu          |   357|    60
+le          |  1202|   228
+hq          |  2254|   562
+bk          |   582|   101
+ce          |  1750|   483
+hh          |   602|   104
+ks          |   637|   110
+bw          |   291|    50
+lm          |  1334|   231
+mo          |  1334|   231
+cn          |  2034|   355
+
+# The game's developer jumps (scout/jumps.sh), each from a new game: later points of the game
+## j_base
+gb  jump  30.94 idle  27.38 MB  draw calls     0 KB  ok
+tc  jump  30.22 idle  26.89 MB  draw calls    73 KB  ok
+sd  jump  29.42 idle  26.26 MB  draw calls   606 KB  ok
+cr  jump  30.72 idle  27.84 MB  draw calls  1240 KB  ok
+gh  jump  32.80 idle  32.62 MB  draw calls     0 KB  ok
+tp  jump  33.00 idle  30.13 MB  draw calls  1102 KB  ok
+tf  jump  35.12 idle  31.94 MB  draw calls  1061 KB  ok
+dm  jump  32.67 idle  29.49 MB  draw calls  1059 KB  ok
+mf  jump  33.44 idle  29.74 MB  draw calls   246 KB  ok
+ts  jump  35.97 idle  32.85 MB  draw calls  1606 KB  ok
+## j_six
+gb  jump  25.35 idle  24.15 MB  draw calls     0 KB  ok
+tc  jump  24.95 idle  23.44 MB  draw calls    73 KB  ok
+sd  jump  24.95 idle  22.63 MB  draw calls   606 KB  ok
+cr  jump  24.95 idle  23.78 MB  draw calls  1240 KB  ok
+gh  jump  25.70 idle  25.52 MB  draw calls     0 KB  ok
+tp  jump  25.82 idle  24.59 MB  draw calls  1102 KB  ok
+tf  jump  26.43 idle  25.23 MB  draw calls  1061 KB  ok
+dm  jump  25.66 idle  24.39 MB  draw calls  1059 KB  ok
+mf  jump  26.17 idle  24.75 MB  draw calls   246 KB  ok
+ts  jump  27.81 idle  26.78 MB  draw calls  1606 KB  ok
+## j_pack640
+gb  jump  20.37 idle  19.18 MB  draw calls     0 KB  ok
+tc  jump  19.97 idle  18.46 MB  draw calls    12 KB  ok
+sd  jump  19.97 idle  17.65 MB  draw calls   103 KB  ok
+cr  jump  19.97 idle  18.81 MB  draw calls   303 KB  ok
+gh  jump  20.72 idle  20.54 MB  draw calls     0 KB  ok
+tp  jump  20.85 idle  19.61 MB  draw calls   193 KB  ok
+tf  jump  21.45 idle  20.25 MB  draw calls   211 KB  ok
+dm  jump  20.68 idle  19.42 MB  draw calls   210 KB  ok
+mf  jump  21.19 idle  19.77 MB  draw calls    50 KB  ok
+ts  jump  22.83 idle  21.80 MB  draw calls   436 KB  ok
+## j_sub
+gb  jump  18.81 idle  17.61 MB  draw calls     0 KB  ok
+tc  jump  18.40 idle  16.90 MB  draw calls    12 KB  ok
+sd  jump  18.40 idle  16.08 MB  draw calls   103 KB  ok
+cr  jump  18.40 idle  17.24 MB  draw calls   303 KB  ok
+gh  jump  19.16 idle  18.98 MB  draw calls     0 KB  ok
+tp  jump  19.28 idle  18.05 MB  draw calls   193 KB  ok
+tf  jump  19.88 idle  18.69 MB  draw calls   211 KB  ok
+dm  jump  19.11 idle  17.85 MB  draw calls   210 KB  ok
+mf  jump  19.63 idle  18.20 MB  draw calls    50 KB  ok
+ts  jump  21.27 idle  20.24 MB  draw calls   436 KB  ok
+
+# Save and restore in the casino (first visit), all cuts and packed draw calls at 640 KB: highest heap in each mark
+## sv_pack: the engine as it is (sections whole in memory, compressed file 0.91 MB)
+load_cn      start  22.57  highest  23.68  end  22.65 MB  blocks  96844  draw calls   355 KB
+idle_cn      start  22.64  highest  22.89  end  22.80 MB  blocks  98532  draw calls   359 KB
+save_cn      start  22.59  highest  27.08  end  22.70 MB  blocks  97619  draw calls   358 KB
+restore_cn   start  22.86  highest  26.72  end  22.76 MB  blocks  98321  draw calls   358 KB
+end          start  22.78  highest  22.87  end  22.81 MB  blocks  98683  draw calls   354 KB
+## sv_stream: GRIM_SAVESTREAM=1 (64 KB window, file 3.73 MB not compressed)
+load_cn      start  22.57  highest  23.68  end  22.65 MB  blocks  96844  draw calls   355 KB
+idle_cn      start  22.64  highest  22.89  end  22.82 MB  blocks  98548  draw calls   359 KB
+save_cn      start  22.59  highest  23.13  end  22.70 MB  blocks  97619  draw calls   358 KB
+restore_cn   start  22.86  highest  23.99  end  22.76 MB  blocks  98319  draw calls   358 KB
+end          start  22.78  highest  22.91  end  22.81 MB  blocks  98681  draw calls   358 KB
+## sv_substream: the same with the subtitle index
+load_cn      start  21.01  highest  22.11  end  21.08 MB  blocks  91048  draw calls   355 KB
+idle_cn      start  21.08  highest  21.33  end  21.24 MB  blocks  92737  draw calls   359 KB
+save_cn      start  21.03  highest  21.56  end  21.14 MB  blocks  91825  draw calls   358 KB
+restore_cn   start  21.29  highest  22.43  end  21.20 MB  blocks  92527  draw calls   358 KB
+end          start  21.22  highest  21.36  end  21.25 MB  blocks  92890  draw calls   355 KB
+
+# All 124 set scripts are in memory from the start: dofile of each one again fails in CheckFirstTime, heap unchanged (out/alls.log)

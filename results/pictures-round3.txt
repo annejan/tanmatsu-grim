@@ -1,0 +1,18 @@
+# Screenshots (320x240, one per set, 150 frames after the set change) against t_base. 18 sets.
+t_base2: same 18 of 18; pixels that differ: 
+t_neutral: same 12 of 18; pixels that differ: cn 1225, dd 950, fe 906, hq 543, le 106, st 56, 
+t_FREEMOVIE: same 12 of 18; pixels that differ: cn 1415, dd 885, fe 942, hq 679, le 102, st 56, 
+t_FLUSH: same 12 of 18; pixels that differ: cn 317, dd 510, fe 434, hq 543, le 98, st 30, 
+t_NOCACHE: same 13 of 18; pixels that differ: cn 325, dd 853, fe 906, hq 543, le 116, 
+t_ONEBM: same 12 of 18; pixels that differ: cn 317, dd 510, fe 434, hq 543, le 98, st 30, 
+t_KEYPACK: same 12 of 18; pixels that differ: cn 1225, dd 950, fe 906, hq 543, le 106, st 56, 
+t_TEX8: same 12 of 18; pixels that differ: cn 317, dd 510, fe 434, hq 543, le 98, st 30, 
+t_packonly: same 12 of 18; pixels that differ: cn 1223, dd 1413, fe 939, hq 543, le 92, st 30, 
+t_six: same 12 of 18; pixels that differ: cn 1096, dd 489, fe 1007, hq 472, le 106, st 30, 
+t_pack640: same 12 of 18; pixels that differ: cn 1074, dd 277, fe 807, hq 730, le 99, st 56, 
+t_pack768: same 12 of 18; pixels that differ: cn 1074, dd 277, fe 807, hq 730, le 99, st 56, 
+t_sub: same 12 of 18; pixels that differ: cn 1149, dd 199, fe 906, hq 543, le 106, st 56, 
+# t_base2: the same run again. t_neutral: no cut, only the draw-call memories at 3300 KB (moves the heap).
+j_six vs j_base: cr.ppm same, dm.ppm same, gb.ppm same, gh.ppm same, mf.ppm same, sd.ppm same, tc.ppm same, tf.ppm same, tp.ppm same, ts.ppm same, 
+j_pack640 vs j_base: cr.ppm same, dm.ppm same, gb.ppm same, gh.ppm same, mf.ppm same, sd.ppm same, tc.ppm same, tf.ppm same, tp.ppm same, ts.ppm same, 
+j_sub vs j_base: cr.ppm same, dm.ppm same, gb.ppm same, gh.ppm same, mf.ppm same, sd.ppm same, tc.ppm same, tf.ppm same, tp.ppm same, ts.ppm same, 

@@ -32,10 +32,15 @@
 #include "common/system.h"
 #include "graphics/surface.h"
 #include "engines/grim/grim.h"
+#include "engines/engine.h"
+#include "common/error.h"
 
 // The heap, counted exactly: malloc and friends defined here take the place of libc's
 // for the program and all its libraries. A block counts as its usable size plus one
 // size_t of header. g_heapPeak is the highest value since the last log line.
+#include <fcntl.h>
+#include <unistd.h>
+long g_scoutFrame;
 extern "C" {
 void *__libc_malloc(size_t);
 void __libc_free(void *);
@@ -43,26 +48,85 @@ void *__libc_calloc(size_t, size_t);
 void *__libc_realloc(void *, size_t);
 void *__libc_memalign(size_t, size_t);
 }
+namespace TinyGL { uint32 scoutDrawCallPeak(); void getSurfaceRef(Graphics::Surface &surface); }
 static size_t g_heapCur, g_heapPeak, g_heapBlocks;
-static inline void heapAdd(void *p) {
+// Blocks asked for by SDL itself (its surfaces and tables) are counted apart: the badge has no SDL.
+// A call counts as SDL's when its return address lies in a libSDL mapping.
+#include <link.h>
+static struct { uintptr_t lo, hi; } g_sdlMap[16];
+static int g_sdlMaps = -1;
+static int sdlPhdr(struct dl_phdr_info *i, size_t, void *) {
+	if (!i->dlpi_name || !strstr(i->dlpi_name, "libSDL"))
+		return 0;
+	for (int k = 0; k < i->dlpi_phnum && g_sdlMaps < 16; k++)
+		if (i->dlpi_phdr[k].p_type == PT_LOAD && (i->dlpi_phdr[k].p_flags & PF_X)) {
+			g_sdlMap[g_sdlMaps].lo = i->dlpi_addr + i->dlpi_phdr[k].p_vaddr;
+			g_sdlMap[g_sdlMaps].hi = g_sdlMap[g_sdlMaps].lo + i->dlpi_phdr[k].p_memsz;
+			g_sdlMaps++;
+		}
+	return 0;
+}
+static inline bool fromSdl(void *ra) {
+	if (g_sdlMaps < 0) {
+		g_sdlMaps = 0;
+		dl_iterate_phdr(sdlPhdr, nullptr);
+	}
+	for (int k = 0; k < g_sdlMaps; k++)
+		if ((uintptr_t)ra >= g_sdlMap[k].lo && (uintptr_t)ra < g_sdlMap[k].hi)
+			return true;
+	return false;
+}
+static size_t g_sdlCur, g_enginePeak;
+static inline void heapAdd(void *p, void *ra) {
 	if (!p) return;
-	size_t c = __atomic_add_fetch(&g_heapCur, malloc_usable_size(p) + sizeof(size_t), __ATOMIC_RELAXED);
+	size_t n = malloc_usable_size(p) + sizeof(size_t);
+	size_t c = __atomic_add_fetch(&g_heapCur, n, __ATOMIC_RELAXED);
 	__atomic_add_fetch(&g_heapBlocks, 1, __ATOMIC_RELAXED);
+	if (fromSdl(ra)) __atomic_add_fetch(&g_sdlCur, n, __ATOMIC_RELAXED);
 	if (c > g_heapPeak) g_heapPeak = c;
+	if (c - g_sdlCur > g_enginePeak) g_enginePeak = c - g_sdlCur;
 }
-static inline void heapSub(void *p) {
+static inline void heapSub(void *p, void *ra) {
 	if (!p) return;
-	__atomic_sub_fetch(&g_heapCur, malloc_usable_size(p) + sizeof(size_t), __ATOMIC_RELAXED);
+	size_t n = malloc_usable_size(p) + sizeof(size_t);
+	__atomic_sub_fetch(&g_heapCur, n, __ATOMIC_RELAXED);
 	__atomic_sub_fetch(&g_heapBlocks, 1, __ATOMIC_RELAXED);
+	if (fromSdl(ra) && g_sdlCur >= n) __atomic_sub_fetch(&g_sdlCur, n, __ATOMIC_RELAXED);
 }
+#define RA __builtin_return_address(0)
 extern "C" {
-void *malloc(size_t n) { void *p = __libc_malloc(n); heapAdd(p); return p; }
-void free(void *p) { heapSub(p); __libc_free(p); }
-void *calloc(size_t a, size_t b) { void *p = __libc_calloc(a, b); heapAdd(p); return p; }
-void *realloc(void *o, size_t n) { heapSub(o); void *p = __libc_realloc(o, n); if (p) heapAdd(p); else if (n) heapAdd(o); return p; }
-void *memalign(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p); return p; }
-void *aligned_alloc(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p); return p; }
-int posix_memalign(void **r, size_t a, size_t n) { void *p = __libc_memalign(a, n); if (!p) return 12; heapAdd(p); *r = p; return 0; }
+// GRIM_MTRACE=<file>: every malloc of the first frames (size, caller), to find what differs between two runs
+static int g_mtrace = -2;
+static void mtrace(size_t n, void *ra) {
+	if (g_mtrace == -2) {
+		g_mtrace = -1;
+		const char *f = getenv("GRIM_MTRACE");
+		if (f) g_mtrace = open(f, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	}
+	if (g_mtrace < 0 || g_scoutFrame > 12) return;
+	char b[64];
+	int l = snprintf(b, sizeof(b), "%zu %p\n", n, ra);
+	if (write(g_mtrace, b, l) < 0) {}
+}
+void *malloc(size_t n) { mtrace(n, RA); void *p = __libc_malloc(n); heapAdd(p, RA); return p; }
+void free(void *p) { heapSub(p, RA); __libc_free(p); }
+void *calloc(size_t a, size_t b) { mtrace(a * b, RA); void *p = __libc_calloc(a, b); heapAdd(p, RA); return p; }
+void *realloc(void *o, size_t n) { mtrace(n, RA); heapSub(o, RA); void *p = __libc_realloc(o, n); if (p) heapAdd(p, RA); else if (n) heapAdd(o, RA); return p; }
+void *memalign(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p, RA); return p; }
+void *aligned_alloc(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p, RA); return p; }
+int posix_memalign(void **r, size_t a, size_t n) { void *p = __libc_memalign(a, n); if (!p) return 12; heapAdd(p, RA); *r = p; return 0; }
+}
+
+// The scripts seed rand() from the clock: always the same seed here, so two runs draw the same frames.
+// rand() is also the engine's own generator here, so that no library call in between changes the sequence.
+static unsigned g_rand = 20261226;
+extern "C" void __wrap_srand(unsigned) { g_rand = 20261226; }
+static unsigned g_randCalls;
+extern "C" int __wrap_rand(void) {
+	// 31 bits, as glibc gives: the scripts divide by RAND_MAX
+	g_randCalls++;
+	g_rand ^= g_rand << 13; g_rand ^= g_rand >> 17; g_rand ^= g_rand << 5;
+	return (int)(g_rand & 0x7fffffff);
 }
 
 extern "C" {
@@ -182,12 +246,33 @@ void endOfFrame() {
 			struct mallinfo2 mi = mallinfo2();
 			fprintf(g_log, "h %ld %zu\n", g_frame, mi.uordblks + mi.hblkhd);
 			// p: exact count: now, highest since the last line, blocks
-			fprintf(g_log, "p %ld %zu %zu %zu\n", g_frame, g_heapCur, g_heapPeak, g_heapBlocks);
+			// then: SDL's own blocks now, and the highest value of (all - SDL's) since the last line
+			fprintf(g_log, "p %ld %zu %zu %zu %zu %zu\n", g_frame, g_heapCur, g_heapPeak, g_heapBlocks, g_sdlCur, g_enginePeak);
 			g_heapPeak = g_heapCur;
+			g_enginePeak = g_heapCur - g_sdlCur;
+			// d: the most draw-call memory one frame took since the last line
+			fprintf(g_log, "d %ld %u\n", g_frame, (unsigned)TinyGL::scoutDrawCallPeak());
 		}
+	}
+	static int fbHash = -1;
+	if (fbHash < 0) fbHash = getenv("GRIM_FBHASH") ? 1 : 0;
+	if (fbHash && g_log && g_frame > 5) {
+		// x: a hash of TinyGL's colour buffer, to find the first frame in which two runs differ
+		Graphics::Surface sf;
+		TinyGL::getSurfaceRef(sf);
+		uint32 h = 2166136261u;
+		const byte *px = (const byte *)sf.getPixels();
+		if (px)
+			for (int i = 0; i < sf.h * sf.pitch; i++) h = (h ^ px[i]) * 16777619u;
+		void *probe = malloc(24);
+		int onStack;
+		fprintf(g_log, "x %ld %08x rand %u ms %u heap %p stack %p\n", g_frame, h, g_randCalls, (unsigned)g_system->getMillis(), probe, (void *)&onStack);
+		free(probe);
+		c = readCount();
 	}
 	g_lastCount = c;
 	g_frame++;
+	g_scoutFrame = g_frame;
 	advanceClock(g_step);
 	while (g_next < g_script.size() && g_script[g_next].frame <= g_frame) {
 		const Line &l = g_script[g_next++];
@@ -227,6 +312,12 @@ void endOfFrame() {
 					fprintf(g_log, "# shot %dx%d bpp %d\n", sf->w, sf->h, sf->format.bytesPerPixel);
 				g_system->unlockScreen();
 			}
+		} else if (l.cmd == "save") {
+			// save <file>: the engine writes its save game at the end of this frame
+			Grim::g_grim->saveGame(l.arg.c_str());
+		} else if (l.cmd == "load") {
+			// load <file>: the engine restores that save game
+			Grim::g_grim->loadGame(l.arg.c_str());
 		} else if (l.cmd == "quit") {
 			SDL_Event e;
 			memset(&e, 0, sizeof(e));
