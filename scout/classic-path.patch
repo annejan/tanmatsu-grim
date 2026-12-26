@@ -1,0 +1,74 @@
+diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
+--- patched.orig/engines/grim/grim.cpp	2026-12-26 02:39:28.336831662 +0100
++++ patched/engines/grim/grim.cpp	2026-12-26 02:39:28.351032426 +0100
+@@ -396,7 +396,7 @@
+ 	}
+ 	g_sound = new SoundPlayer();
+ 
+-	if (getGameType() == GType_GRIM && g_grim->isRemastered()) {
++	if (0) { // scout: the remaster's data at the original 640x480
+ 		g_driver = createRenderer(1600, 900);
+ 	} else {
+ 		g_driver = createRenderer(640, 480);
+diff -ru -x obj patched.orig/engines/grim/remastered/overlay.cpp patched/engines/grim/remastered/overlay.cpp
+--- patched.orig/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.336831662 +0100
++++ patched/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.351676059 +0100
+@@ -32,7 +32,7 @@
+ 
+ Overlay::Overlay(const Common::String &filename, Common::SeekableReadStream *data) :
+ 		_x(0), _y(0) {
+-	_material = g_resourceloader->loadMaterial(filename, nullptr, true);
++	_material = nullptr; // scout: no PNG overlays; TinyGL does not draw them
+ }
+ 
+ Overlay::~Overlay() {
+@@ -40,16 +40,15 @@
+ }
+ 
+ void Overlay::draw() {
+-	_material->select();
+-	g_driver->drawOverlay(this);
++
+ }
+ 
+ int Overlay::getWidth() const {
+-	return _material->getData()->_textures[0]->_width;
++	return 16;
+ }
+ 
+ int Overlay::getHeight() const {
+-	return _material->getData()->_textures[0]->_height;
++	return 16;
+ }
+ 
+ }
+diff -ru -x obj patched.orig/engines/grim/resource.cpp patched/engines/grim/resource.cpp
+--- patched.orig/engines/grim/resource.cpp	2026-12-26 02:39:28.336831662 +0100
++++ patched/engines/grim/resource.cpp	2026-12-26 02:40:18.583365618 +0100
+@@ -142,7 +142,7 @@
+ 
+ 			if (g_grim->isRemastered()) {
+ 				SearchMan.listMatchingMembers(files, "commentary.lab");
+-				SearchMan.listMatchingMembers(files, "images.lab");
++				// scout: images.lab (PNG overlays) is not opened
+ 			}
+ 			// Sort the archives in order to ensure that they are loaded with the correct order
+ 			Common::sort(files.begin(), files.end(), LabListComperator());
+@@ -390,7 +390,7 @@
+ 				}
+ 			}
+ 
+-			int s = atoi(size.c_str());
++			int s = atoi(size.c_str()) * 480 / 1080; // scout: the HD sizes are for 1080 lines; the picture has 480
+ 			delete stream;
+ 			stream = openNewStreamFile(font.c_str(), true);
+ 			FontTTF *result = new FontTTF();
+@@ -411,7 +411,7 @@
+ 				}
+ 			}
+ 
+-			int s = atoi(size.c_str());
++			int s = atoi(size.c_str()) * 480 / 1080; // scout: the HD sizes are for 1080 lines; the picture has 480
+ 			delete stream;
+ 			stream = openNewStreamFile(font.c_str(), true);
+ 			FontTTF *result = new FontTTF();
