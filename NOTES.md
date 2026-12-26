@@ -82,7 +82,47 @@ again on demand. Not built.
 | Build | What changed | Result |
 |---|---|---|
 | 1 (c85ded4) | The sibling's scaffold with the grim engine as the only plugin, TinyGL in the plugin, the patch, the timed run | Ran on the badge at about 12:50: see "First badge test" |
-| 2 | `sqrt()` on the FPU in the plugin (`port/grim_fastmath.h`), the docks before the casino in the timed run, no wait for a key after an error in a timed run | built, not yet on the badge |
+| 2 (e994461) | `sqrt()` on the FPU in the plugin (`port/grim_fastmath.h`), the docks before the casino in the timed run, no wait for a key after an error in a timed run | built, never ran: build 3 came first |
+| 3 (ffa8fd9) | Float constants and float maths in the plugin (`-fsingle-precision-constant`, `sin` to `sinf` and so on), jump tables back on (`-fjump-tables -ftree-switch-conversion` against ESP-IDF's default), the kit's tick profiler, a count of heap calls a turn | built, never ran: the badge hung under another port |
+| 4 (28d7007) | List nodes of TinyGL's draw calls and dirty rectangles from a pool (`GRIM_NODE_POOL` in `port/grim_fastmath.h`) | PC: 3021 heap calls a frame in the casino become 385. Its plugin is in the card staging |
+| 5 (87d4f3e) | The picture on a second thread (`GRIM_ASYNC`, `scout/apply-cuts9.py`): `flipBuffer()` hands the compare, the rasteriser and the copy to the screen to a worker on core 1; the timed run measures docks and casino with and without | PC: 2258 frames of the seven-set tour identical to the same work done in turn |
+
+## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
+
+- Heap calls in the casino, 100 frames, by call stack (`calldump` in
+  `scout/hook.cpp`): 3021 a frame and 162 KB. 2093 are list nodes of
+  `Common::List<TinyGL::DrawCall *>` (one for every draw call, in
+  `glopEnd`), 540 list nodes of dirty rectangles, about 300 Lua. With the
+  pool 385 are left.
+- Double arithmetic left in the plugin after build 3, by `objdump` of
+  `grim.plg.elf` (calls to `__muldf3` and the like, by function): in
+  TinyGL and the engine's drawing only `TinyGL::MatrixInverse` (31 calls,
+  `double inv[16]`) and `glopArrayElement` (arrays of doubles, not used
+  by this game). The rest is Lua's number parser and the TTF text.
+- Flags against RollerCoaster Tycoon 2's hot files: the plugin has `-O2`
+  and no `-msave-restore`, as there. What was missing is ESP-IDF's
+  `-fno-jump-tables -fno-tree-switch-conversion`, undone for the plugin
+  in build 3.
+- The second thread: nothing of TinyGL runs on two threads at once. The
+  worker takes the frame at `flipBuffer()`; the engine goes on with
+  scripts, animation and sound, and its next TinyGL call waits
+  (`gl_get_context()` and the two blit image calls that do not pass
+  through it). No second copy of anything, so no more memory but the
+  worker's stack (48 KB, in PSRAM). What runs at the same time is the
+  present of frame N and the game logic of frame N+1; the transform and
+  lighting of the engine's own draw calls stay on core 0.
+- A check that two runs draw the same needs the same heap addresses (Lua
+  3.1 hashes by address, see `scout/run.sh`). A second thread changes
+  them (blocks freed by another thread return to the arena at another
+  moment), so "with the worker" against "without" differs from the first
+  casino frame on, and says nothing. What does say something: the worker
+  doing the work while the engine waits (`GRIM_ASYNC=2`) against the
+  worker doing it at the same time (`GRIM_ASYNC=1`), with the node pool
+  (no block changes thread): 0 of 2258 frames differ. The harness clock
+  must not count calls from the worker thread either.
+- The card staging for the owner's one card session:
+  `~/scout-data/sdcard/grim/` (test pack 2, 51.5 MB, with
+  the set the casino leads to) and `MANIFEST-grim.txt`.
 
 ## First badge test (build 1, 2026-12-26 about 12:50)
 
