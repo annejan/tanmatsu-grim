@@ -1,0 +1,606 @@
+{
+ "sum": "**Verdict: yes on paper, in all four scenes, with about 5 MB to spare in the worst case. No cut is built. Two (set-change flush, movie buffers) were tried by calling them in a running build.** The no-go rested on too little room and on cuts nobody had counted.\n\n**Room on the badge: 25.2-26.4 MB**, not 21-22. COUNTED from one MEASURED figure (30.6 MB free, ScummVM `NOTES.md:95-98`, an old build). The 4 MB plugin area and a fragmentation reserve are already subtracted. Shrinking that area could add 1.2-2.3 MB; not used here.\n\nMB, without SDL. Peaks now are MEASURED; cuts are mostly COUNTED.\n\n| Scene | Peak now | Cuts, low-high | Left | Margin, worst-best |\n|---|---:|---:|---:|---:|\n| Lobby | 26.6 | 11.8-17.7 | 14.8-8.9 | 10-17 |\n| First office | 26.7 | 8.7-12.2 | 18.0-14.5 | 7-12 |\n| Roof load (the scout's \"office 32.5\") | 30.9 | 14.0-17.9 | 16.9-13.0 | 8-13 |\n| Return to office | 33.4 | 14.2-19.5 | 19.2-13.9 | 6-12 |\n| Docks | 32.1 | 12.8-17.9 | 19.3-14.2 | 6-12 |\n| Casino | 36.7 | 16.7-21.5 | 20.0-15.2 | 5-11 |\n\n- Every scene includes 7.3-10.4 MB of common cuts: draw calls 4.2-5.5, Lua and subtitles 2.2-3.5, small items 0.9-1.4.\n- The rest differs by scene: keyframes, textures, file cache, finished movie, set-change peak.\n- Script paging, keyframes on demand, half-size textures and flash code are left out.\n- GUESSED: keyframes at the docks and roof; the set-change gain in the lobby and docks (low = 0).\n\n**The casino does not need the Lua work.** It must lose 11.5 MB. Draw calls 4.2, keyframes 2.3, file cache 2.2, set-change flush 1.8, finished movie 1.7 and 8-bit textures 1.4 give 13.6 at their low values. That leaves 23.1 MB, a margin of 2.1.\n\n**Three cuts that matter most**\n1. **Pack the draw calls** (4.2-5.5, everywhere). Probably speed-neutral or better, not measured. A frame that overflows needs a full redraw, about double the cost. Keep both buffers: the 11 fps plan needs them.\n2. **Clean up at a set change**: flush TinyGL, unpack bitmaps one at a time. MEASURED: 5.5 on return to the office, 1.8 in the casino (flush only). Costs one full redraw per set change.\n3. **Pack keyframes** (2.3-3.4, casino). A little decoding per animated joint. All animation is under 1% of a casino frame, so the cost should be negligible.\n\n**What could still break it**\n- Only 8 sets were measured, from a new game. No late save was tested.\n- In-scene 640x480 movies need about 1.7 MB more than the one measured.\n- Theora cutscenes are not counted.\n- Speed stays marginal: about 11 fps in busy sets is an estimate, and needs the rasteriser on the second core, which is not built.\n\n**Cheapest PC experiment**\nIn a copy of the 32-bit build, add six cuts, leaving draw calls and Lua alone: free finished movies, flush at set change, no raw file cache, one-at-a-time unpacking, packed keyframes, 8-bit textures. Run every set, a return to the office and, if possible, a late save. Log the heap peak and the draw-call memory each set needs.\n\n- Expected without SDL: casino about 27.3 MB, return to office about 26.5.\n- **Go:** every peak is at most 29.4 MB (25.2 room + 4.2 from packing). Then build the packing and measure again; the final limit is 25.2.\n- **Stop:** any peak is over 31.5 MB. Even the low Lua savings would not close that.\n- **Between:** the Lua and subtitle cuts become compulsory.\n\nBefore any port work, also read free PSRAM once from today's ScummVM build on the badge. All margins rest on that figure.",
+ "areas": [
+  {
+   "area": "lua",
+   "found": {
+    "summary": "VERDICT: this part can give about 2.2-3.5 MB with the three sensible cuts (localizer, 8-byte TObject, tables sized to fit). It gives about 5 MB at the very most, with script paging and everything else included. That does not close the gap alone: the office peak is 32.5 MB, or 30.9 MB without SDL, against 21-22 MB of room. The savings apply to every scene, steady and peak, because the same scripts are in memory everywhere.\n\nMETHOD: I ran the existing build-host32/scummvm-classic once on core 11 with all scout cuts on (GRIM_DIV=2, NEAREST, LEAN, ONELANG, DCMEM=3072). I dumped four cores and walked every Lua list in them, and also walked the localizer. Files are in /tmp/scratch/lua.2hTv: walk.py, an.py, an2.py, core.office, core.casino. The state is a fresh game with a forced set switch. A late-game save was not measured.\n\nTHE 8.9 MB IS MISLABELLED. It is a 64-bit figure (results/massif-lean-64.txt), and about 1.94 MB of it is not Lua. The massif split rule catches the Localizer, which holds the subtitle table grim.en.tab: 9,632 entries in a StringMap of 64-byte nodes (engines/grim/localize.cpp:170-184, localize.h:36). Massif shows 1.31 MB of node pool, 0.50 MB of strings and 0.13 MB of buckets.\n\nMEASURED, 32-bit:\n- Localizer: 1.69 MB (pool 1.05, long strings 0.57, buckets 0.07).\n- Lua: 5.73 MB in the office and 5.91 MB in the casino as the host counts it. With the badge's allocator (4-byte header, 4-byte alignment) the same blocks are 5.48 and 5.65 MB.\n- So the part is about 7.4 MB on the 32-bit host and about 7.1 MB on the badge, not 8.9.\n\nWHAT IS IN THE LUA PART (office, bytes requested, MB; the 48,244 block headers and rounding add 0.24 on the badge, 0.49 on the host):\n- Table nodes 2.48: 103,378 slots of 24 bytes, only 41,712 used (40%). 2,015 of 6,438 tables are empty but still hold at least 5 slots.\n- Strings 0.99: 21,701 strings, only 0.30 MB of it is characters.\n- Constants 0.82: 68,568 at 12 bytes.\n- Bytecode 0.42. String hash arrays 0.20. Table headers 0.15. Function headers 0.14 (4,511). Task stacks 0.02.\n- Debug info: almost nothing. Local names 3 KB, line opcodes 5 KB.\n\nWHY IT SHRANK SO LITTLE ON 32-BIT: Lua alone went from 7.15 to 5.24 MB requested, a factor of 0.73, not 0.60.\n- ScummVM's Value holds a UserData of two int32 (lobject.h:49-63), so it stays 8 bytes on both. TObject goes only from 16 to 12 bytes, Node from 32 to 24.\n- Bytecode and characters do not shrink. The TaggedString header goes only from 48 to 32 bytes.\n- The localizer went from 1.94 to 1.69 MB.\n- The 32-bit host malloc also rounds to 16 bytes, which hides another 0.25 MB.\n\nWHICH SCRIPTS STAY: _sets.lua line 1106 names the year_*, menu_* and set scripts for dofile at the start. 170 source files still hold live functions in the office: 17 shared '_*.lua' files (546 functions, about 0.19 MB of code, constants and own strings) and 153 others (3,965 functions, 1.46 MB). The shared files must stay. The set objects and state tables of all sets must stay too, because the scripts refer to each other's tables. Only code, constants and constant-only strings of the 153 other files could be paged.\n\nANSWERS: bytecode on the card per set: possible, but the hardest cut and it breaks the save format. Drop debug info: worth nothing. Pack constants: yes, through TObject. Size tables exactly: yes, near-exact. Lower GC threshold: at most 0.15 MB, and each collection costs 24-43 ms (SCOUT.md:169).\n\nThe listed ranges are set so that they can be added in the order given, except where an entry says otherwise. Without paging the sum is about 2.2-4.2 MB; with paging about 2.7-5.1 MB. The upper ends need everything to work.",
+    "cuts": [
+     {
+      "name": "Localizer: keep the subtitle text on the card, only a sorted index in RAM",
+      "saves_mb_low": 1.05,
+      "saves_mb_high": 1.6,
+      "scenes": "all, steady and peak",
+      "basis": "MEASURED",
+      "evidence": "Size today 1.69 MB on 32-bit, walked in core.office (an2.py): 9,632 entries, node pool 1,051,776 bytes, 5,784 long strings 573,120 bytes, buckets 65,536 bytes. Code: engines/grim/localize.cpp:170-184 (parse), 186-200 (lookup), localize.h:36. The savings are COUNTED: high = index of 8 bytes for each entry (77 KB), text read from the card; low = the 524 KB text file also stays in RAM as one block. This 1.9 MB (64-bit) sat inside the 'Lua' figure of massif-lean-64.txt.",
+      "cost": "Small: replace one class of about 100 lines. The interface is one function, localize(). GUESSED at under 150 changed lines.",
+      "risk": "Low. With text on the card, each spoken or shown line needs one short SD read; menus ask for many lines at once, so a small cache is wise. The constructor also holds the file twice (2 x 524 KB) for a moment at start; a new parser should avoid that."
+     },
+     {
+      "name": "Tables sized to fit: no nodes for empty tables, denser fill, shrink after load",
+      "saves_mb_low": 0.35,
+      "saves_mb_high": 1.05,
+      "scenes": "all, steady and peak",
+      "basis": "MEASURED",
+      "evidence": "Office: live tables have 98,855 slots for 40,556 entries (an2.py). At 24 bytes a slot: today 2.397 MB; no nodes for empty tables 2.176; also refit to the existing prime sizes at 70% fill 2.039 (low, saves 0.36); refit at 85% fill 1.315 (high, saves 1.08). Growth doubles through luaO_redimension (lobject.cpp dimensions[]), limit 0.70 at ltable.cpp:21,169; new tables ltable.cpp:107-108. Today's sizes are measured; the savings are computed from the real table contents, not run.",
+      "cost": "Medium: ltable.cpp plus a shrink pass after the scripts load and at a set change. The high end needs finer size steps and smaller growth steps.",
+      "risk": "Medium. A shrink during a foreach/next loop changes the order and can skip entries, so it may run only when no script is inside a loop. Tables that grow again give back part of the gain. Fuller tables make lookups slower; Lua is only about 0.2 M instructions a frame, so this matters little. All code that touches node vectors must accept a table without nodes."
+     },
+     {
+      "name": "TObject from 12 to 8 bytes (type and userdata tag packed in one word)",
+      "saves_mb_low": 0.75,
+      "saves_mb_high": 0.85,
+      "scenes": "all, steady and peak",
+      "basis": "COUNTED",
+      "evidence": "Value is 8 bytes only because UserData is {int32 id; int32 tag} (lua/lobject.h:49-63); sizeof(TObject)=12, Node=24, TaggedString=32 (gdb on the 32-bit build). Saves 4 bytes on each of 68,568 constants (0.27 MB), 21,701 strings (0.09 MB) and 8 bytes on each table slot: 0.43 MB after the dense refit, 0.67 MB after the mild refit, 0.79 MB without any refit. Together with the table cut the total is 1.4-1.9 MB. Alone, without the table cut, this one is worth about 1.15 MB.",
+      "cost": "Medium: the type becomes a small field and the userdata tag an index into a short list of tags. Touches the ttype and value.ud users across engines/grim/lua, and save and restore.",
+      "risk": "Low to medium. It is mechanical, and one PC run with a save and a load tests most of it. Userdata are used as table keys (2,857 of them), and equality compares id and tag (lobject.cpp luaO_equalObj), so the packed tag must stay exact. Saved games keep their format if the writer widens the fields."
+     },
+     {
+      "name": "Slimmer strings: short header, global value kept apart, smaller hash arrays, no tail padding",
+      "saves_mb_low": 0.1,
+      "saves_mb_high": 0.3,
+      "scenes": "all, steady and peak",
+      "basis": "COUNTED",
+      "evidence": "21,701 strings hold 298,159 characters but take 992,591 bytes. Each carries a 12-byte globalval (lobject.h:82-88) while only 6,497 are globals. The hash arrays take 199,480 bytes for 61 tables. newone() allocates sizeof(TaggedString)+l, which wastes 3 bytes for each string (lstring.cpp:73). Low = padding and hash arrays only; high = globals in a side table as well.",
+      "cost": "Low end: a few lines. High end: medium, because every global access goes through ts->globalval (lvm.cpp, lstring.cpp, lgc.cpp, save and restore).",
+      "risk": "Low for the first part. The second part adds a lookup to each global read and write. It overlaps with paging: strings that paging removes cannot be saved twice."
+     },
+     {
+      "name": "Page code, constants and constant-only strings of set scripts from the card",
+      "saves_mb_low": 0.5,
+      "saves_mb_high": 0.9,
+      "scenes": "all, steady; less at a set change, when the old and new set's code are both in memory",
+      "basis": "COUNTED",
+      "evidence": "Office, walked per source file (an2.py): 153 files outside the 17 shared '_*.lua' files hold code 0.387 MB, constants 0.751 MB and strings used by no one else 0.321 MB = 1.46 MB. After the 8-byte TObject that is about 1.21 MB. High = minus a 0.2-0.3 MB cache. The largest file is ly.lua with 44 KB, so one set costs little to load. The 3,965 function headers and all set tables must stay. What the cache needs in play is GUESSED. Fallback without paging: constants as 2-byte indexes would save about 0.3-0.4 MB in place of this cut, not on top of it.",
+      "cost": "High: a stub in TProtoFunc, a loader and cache, a pack file made from the game's scripts, pinning of code that a task is running (ltask.h keeps pc and consts pointers), and garbage collector changes (lgc.cpp:158 marks all constants).",
+      "risk": "High. lua_Save writes the full code and constants of every function (lsave.cpp:241 onward) and lua_Restore builds them all in RAM, so save and load must be redesigned and upstream saves no longer fit. A first call into cold code waits for the SD card in the middle of a frame. Calls across sets are normal in these scripts. Do this last, or not at all."
+     },
+     {
+      "name": "Collect garbage more often",
+      "saves_mb_low": 0,
+      "saves_mb_high": 0.15,
+      "scenes": "all; most in busy sets such as the casino",
+      "basis": "MEASURED",
+      "evidence": "Dead objects at the snapshots: 0.12 MB in the office, 0.24 MB in the casino (an2.py marks from the roots). The limit is 2 x live blocks (lgc.cpp, lua_collectgarbage: 107,628 against 54,343 now), but LuaBase::update already forces a collection every 10 s (lua.cpp:264-267), so the limit is hardly ever reached. How much a shorter interval frees is GUESSED.",
+      "cost": "One line.",
+      "risk": "One collection is 4.3 M instructions, 24-43 ms on the badge (SCOUT.md:169): a visible hitch. One forced collection just before a set loads is the only form worth having."
+     },
+     {
+      "name": "Drop debug info (local names, line opcodes, line numbers)",
+      "saves_mb_low": 0,
+      "saves_mb_high": 0.01,
+      "scenes": "all",
+      "basis": "MEASURED",
+      "evidence": "Only 104 of 4,511 functions have local names: 3,248 bytes, plus 5,476 bytes of name strings. Line opcodes take 5,417 bytes. The shipped scripts are already stripped.",
+      "cost": "Small.",
+      "risk": "No reason to do it. lua_grim_patch.cpp:38-39 also finds a function by file name and line."
+     },
+     {
+      "name": "Accounting, not a cut: the badge's allocator wastes less than the host's",
+      "saves_mb_low": 0,
+      "saves_mb_high": 0.25,
+      "scenes": "all",
+      "basis": "COUNTED",
+      "evidence": "The host figures count 16-byte steps. The same 48,244 Lua blocks take 5,734,112 bytes on the host and 5,482,876 with ESP-IDF's TLSF rule of a 4-byte header and 4-byte alignment (walk.py; esp-idf-5.1.2 components/heap/tlsf/tlsf_common.h ALIGN_SIZE_LOG2 = 2; tlsf_block_functions.h:79). This is for the Lua blocks only.",
+      "cost": "None.",
+      "risk": "Fragmentation on the badge can take it back; that was not measured. Do not plan with it, and do not count it again if another part of the scout corrects the host heap as a whole. Heap poisoning in the build would cost more than it gives."
+     }
+    ]
+   },
+   "verdicts": [
+    {
+     "name": "Localizer: keep the subtitle text on the card, only a sorted index in RAM",
+     "holds": true,
+     "saves_mb_low": 1.05,
+     "saves_mb_high": 1.55,
+     "reason": "MEASURED: I re-ran an2.py on core.office. It gives 9,632 entries, node pool 1,051,776 + strings 573,120 + buckets 65,536 = 1,690,432 bytes. COUNTED: the file grim.en.tab is 524,533 bytes and an 8-byte index is 77 KB. So text in RAM saves 1.09 MB, and text on the card saves 1.61 MB before a small line cache. The code confirms it: engines/grim/localize.cpp:170-184 fills a StringMap, and all users go through localize() (lua.cpp:417, bink.cpp:84, lua_remastered.cpp:481, commentary.cpp:69). No scout cut touches it. The new code must ignore case, must keep the last duplicate key and must trim keys. SetLanguage builds it again (lua_remastered.cpp:277-278). TextObject::setupText calls it, so a cache is needed. Double counting risk: this is part of the 8.9 MB 'Lua' row. Another area that lists 'text/localisation' or 'small allocations' must not count it again."
+    },
+    {
+     "name": "Tables sized to fit: no nodes for empty tables, denser fill, shrink after load",
+     "holds": true,
+     "saves_mb_low": 0.33,
+     "saves_mb_high": 0.9,
+     "reason": "MEASURED sizes, computed savings. I reproduced 2,396,732 bytes now against 2,039,016 (existing size steps at 70%) for live tables: 0.36 MB. The proposed high end uses u/.85+2 slots, which is not always prime. present() (ltable.cpp) steps by h % (tsize-2) + 1, so a non-prime size (4, for example) can loop for ever and size 2 divides by zero. With real primes from 3 up at 85% I get 1,307,976 bytes, a saving of 1.09 MB, but with no slack at all. The next insert over the limit makes a table grow again, so I lower the high end. More code changes than stated: rehash limit, luaO_redimension steps, foreach (lbuiltin.cpp:91-108 re-reads nhash and node by index while it calls Lua), hashmark, lrestore.cpp:281-289 (restores the saved nhash). A shrink is safe only outside foreach/next loops. Snapshot is a fresh game; a late save was not measured."
+    },
+    {
+     "name": "TObject from 12 to 8 bytes (type and userdata tag packed in one word)",
+     "holds": true,
+     "saves_mb_low": 0.7,
+     "saves_mb_high": 0.85,
+     "reason": "COUNTED on the measured core with the badge allocator rule: constants 840,660 to 566,504 (0.27 MB), strings 1,116,444 to 1,029,640 (0.09 MB), nodes 0.43 MB after a dense refit or about 0.67-0.70 MB after the mild refit. That is about 0.79 MB on top of the dense table cut and about 1.03 MB on top of the mild one. The range is therefore safe and is not counted twice with the table cut. Numbers are 32-bit float (lobject.h:55), pointers are 32-bit, so 8 bytes are enough. ud.tag is used in only 7 places (lapi.cpp:288,316,345, ltm.cpp:104, lobject.cpp:49, lsave.cpp:73, lrestore.cpp:48). Tags are four-letter codes, so an index table is needed. Userdata strings also keep their tag in globalval.ttype (lstring.cpp:81). The save format writes fields one by one and can stay the same."
+    },
+    {
+     "name": "Slimmer strings: short header, global value kept apart, smaller hash arrays, no tail padding",
+     "holds": true,
+     "saves_mb_low": 0.08,
+     "saves_mb_high": 0.22,
+     "reason": "COUNTED again on the core, after the 8-byte TObject: tail padding (28 to 25 bytes before the characters) saves 65 KB. Hash arrays are 199,480 bytes for 21,701 strings; at about 85-90% fill they need about 100 KB, so up to 0.1 MB, but linear probing gets slower and lstring.cpp:98 grows at 2/3 fill. Global value in a side table: the 8 bytes for all strings are worth 174 KB, but 6,497 globals need a side table of about 110 KB, so the net gain is only about 60 KB. The proposed 0.3 MB does not add up. The 'globals only' layout would need a string to change size when it becomes a global, and other objects hold its pointer. Part of this overlaps with paging."
+    },
+    {
+     "name": "Page code, constants and constant-only strings of set scripts from the card",
+     "holds": true,
+     "saves_mb_low": 0.3,
+     "saves_mb_high": 0.8,
+     "reason": "MEASURED sizes: 153 files hold code 387,156 + constants 750,736 + own strings 321,400 = 1.46 MB; I reproduced this. COUNTED: about 1.2 MB after the 8-byte TObject, and about 1.15 MB when the slimmer strings are also taken. Minus a cache of 0.3-0.4 MB, plus stubs, a page index and fragmentation, leaves at most 0.8 MB. The cache size in play is GUESSED. It is less at a set change, which is where the peak is. The 153 'other' files are not all sets: they include menus, dialogue and glottis_scripts, which several sets use. Running tasks hold raw pc and consts pointers (ltask.h:16-17), protomark walks all constants (lgc.cpp), and lua_Save writes the code and constants of every function, so save and restore need a new design. Possible, but high risk; do not put it in a plan that must succeed. The fallback of 2-byte constant indexes replaces this cut and is not additional."
+    },
+    {
+     "name": "Collect garbage more often",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.08,
+     "reason": "MEASURED garbage: 0.12 MB in the office and 0.24 MB in the casino, almost all small tables. The engine already collects every 10 s (lua.cpp:264-267). After the lazy-table and 8-byte cuts the same garbage takes about half as much, so the 0.15 MB is partly counted already. One collection just before a set load is harmless and may free under 0.1 MB, but no peak was measured with it. Plan with zero."
+    },
+    {
+     "name": "Drop debug info (local names, line opcodes, line numbers)",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.01,
+     "reason": "MEASURED: my run of walk.py and an.py gives 104 locvar blocks of 3,248 bytes, 5,476 bytes of name strings and 5,417 bytes of line opcodes: 14 KB in total. The proposer says the same. It is not a useful saving, and the script patches find functions by file and line."
+    },
+    {
+     "name": "Accounting, not a cut: the badge's allocator wastes less than the host's",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0,
+     "reason": "The arithmetic is right (5,734,112 on the host against 5,482,876 bytes with a 4-byte header and 4-byte alignment, my re-run), but it is a different way to count, not a saving. The other cuts here are already computed with the badge allocator rule, so adding 0.25 MB on top counts part of it twice. The blocks that the cuts remove take their share of the rounding with them. Fragmentation in PSRAM was not measured and can take it back. Count it as zero."
+    }
+   ]
+  },
+  {
+   "area": "tinygl",
+   "found": {
+    "summary": "The draw-call memory is the best single cut here. 6.29 MB can become about 0.8 MB with no change to the picture intended. All my cuts together, without half-size textures, come to about 6.5 MB in the first office and lobby and about 7.5 MB in the casino (the casino's texel part is an upper bound). That is not enough alone: office 32.5 - 1.6 SDL - 6.5 = about 24.4 MB peak against 21-22; lobby about 20.3; casino about 29. None of this has been built. The needs are MEASURED on the PC; the packed sizes are COUNTED from those counts.\n\nMETHOD (own run). Existing build-host32/scummvm-classic with the scout's cuts on, under gdb, core 11. Every frame's draw-call memory was parsed, 3,488 frames over two scripts. Files: /tmp/scratch/dcmem.0F5WoW (FA.jsonl, FB.jsonl, probe.py, an2.py, types.txt). MB is decimal.\n\nWHAT IS STORED. engines/grim/gfx_tinygl.cpp:695-716 issues one glBegin/glEnd, so one draw call, per model FACE. Each call holds 404 bytes (380 of them state, function pointers and padding, with a 128-byte stipple pattern: zdirtyrect.h:120-196) plus 152 bytes per vertex (zgl.h:165-195). Sizes MEASURED with gdb. A quad costs 1,012 bytes.\n\nNEED PER FRAME, MEASURED (KB of one memory):\n- Street 2,578 (2,734 faces, 10,096 vertices). This is the peak, not the festival as SCOUT.md says.\n- Docks 2,187; casino 2,022; roof 1,578; office 915; festival 915; lobby and packing room 566.\n- The street frame has only 46 distinct states in 156 runs. 1,260 of its faces are the shadow pass. 626 faces are fully off screen, yet they use 616 KB, because issueDrawCall (zdirtyrect.cpp:46-50) drops them after the memory is taken.\n- Only 8 sets were visited. Other sets can need more.\n\nPACKING. After the transform, unclipped faces are drawn from the integer point only (clip.cpp:263-311, 404-437). If polygons are clipped at submit, a vertex needs x,y 2x16 bit, z 32, s,t 2x32, RGBA 4x8 = 20 bytes. s,t do not fit 16 bits as they are: values up to 145 million were measured. Normal, eye coordinates, object coordinates and float colour can go. The street frame becomes 226 KB (COUNTED). Indexed vertices gain little: 5,630 of 7,704 on-screen vertices are unique within a run, and an index costs 2 bytes. Not worth it.\n\nHASH IN PLACE OF THE PREVIOUS FRAME: yes. The old frame is used only for the comparison and its rectangles (zdirtyrect.cpp:141-159). 12-16 bytes per face is enough. After packing it saves only 0.3-0.4 MB more. It also removes the second buffer that the 'raster on core 1' plan needs, and that plan is what gives 11 fps.\n\nFLUSH MID-FRAME: yes, as a safety valve. Today a full buffer is a fatal error (zgl.h:259-262). Drawing the queue in order and going on is correct, but that frame must be drawn in full, because later calls cannot be compared yet. A flushed frame loses the dirty-rectangle gain (SCOUT.md: about double the frame cost). Do not use it as the normal way to save memory.\n\nDIRTY RECTANGLES AND SPEED. They stay. Rectangles can stay per face. Traffic to PSRAM drops from about 2.5 MB written per street frame, plus the comparison reads, to about 0.2 MB. That should help speed, but by how much on the badge is not measured. Queue work is 1.58 M of 16.34 M instructions a frame (results/cgsplit-320-noraster.txt). Transform and light (9.15 M) do not change.\n\nTEXELS. Now 4 bytes each: createTexture expands 8-bit data to RGBA32 (gfx_tinygl.cpp:1097-1119) and nearest mode copies it as is (texelbuffer.cpp:93-98). Best without loss is 1 byte plus the palette. MEASURED: office 158,784 texels, lobby 61,520, roof 308,864, docks 414,336, casino 606,304 (x4 = 2.43 MB, the same as massif).\n\nNOT WORTH IT. A 16-bit z-buffer saves 0.15 MB, but z uses 30 bits (zbuffer.h:42-47) and the set depth values crowd at the low end, so actors would show through scenery. Turning shadows off saves only about 0.1 MB per buffer once packed.",
+    "cuts": [
+     {
+      "name": "Pack the two draw-call memories: shared state table, 20-byte vertices, clip at submit, drop off-screen faces, flush when full",
+      "saves_mb_low": 4.2,
+      "saves_mb_high": 5.7,
+      "scenes": "All scenes the same: the two buffers are a fixed 6.29 MB",
+      "basis": "COUNTED",
+      "evidence": "Now 2 x 3,145,728 bytes (init.cpp:357-359; 6.29 MB in results/massif-lean-64.txt). Worst frame measured in my run: 2,734 faces, 10,096 vertices, 46 states = 2,639,924 bytes. Packed: 10,096 x 20 + 2,734 x 4 + 46 x 380 + small = 226 KB. Central case 2 x 384 KB saves 5.5 MB; high is 2 x 256 KB. Low is a simpler version that keeps floats (68 bytes a vertex, 40 a face, 796 KB worst) in 2 x 1 MB.",
+      "cost": "Rewrite of RasterizationDrawCall (constructor, compare, execute, dirty region) in zdirtyrect.cpp and the triangle entry in clip.cpp. Keep points, lines and blits on the old path. Check by comparing screenshots byte for byte on the PC build.",
+      "risk": "Medium. Only 8 sets were measured; a busier set needs the mid-frame flush, which costs one full redraw for each such frame. Clipping at submit adds a few vertices (at most 126 clipped faces in a frame seen). Nothing was built, so the packed size is a count."
+     },
+     {
+      "name": "Keep a hash and a rectangle per face in place of the previous frame (one packed buffer)",
+      "saves_mb_low": 0.2,
+      "saves_mb_high": 0.35,
+      "scenes": "All scenes; on top of the packing cut",
+      "basis": "COUNTED",
+      "evidence": "The previous queue is read only in the comparison loop and for its rectangles (zdirtyrect.cpp:141-159). One 256-384 KB buffer goes; 2,734 faces x 12-16 bytes = 33-44 KB comes back. Without packing the same idea would save about 3.1 MB, but the two do not add up.",
+      "cost": "Small once packing is done. Blit images and textures need a unique id in the hash: a freed image's address can be used again with the same version number (zblit.cpp:41, 116).",
+      "risk": "Conflicts with drawing on the second core while the first core builds the next frame, which needs two live buffers. That plan is the source of the 11 fps figure. A 32-bit hash collision leaves one stale area until the next change; use 64 bits."
+     },
+     {
+      "name": "Queue list nodes: store the calls in order in the packed buffer, not in Common::List",
+      "saves_mb_low": 0.02,
+      "saves_mb_high": 0.08,
+      "scenes": "Street and docks about 0.07; office about 0.03; lobby about 0.02",
+      "basis": "COUNTED",
+      "evidence": "Each queued call has a heap node in _drawCallsQueue and _previousFrameDrawCallsQueue (zgl.h:468-469; zdirtyrect.cpp:49, 243). About 2,100 queued calls x 2 frames x 16 bytes (12-byte node and header, header size assumed).",
+      "cost": "Comes with the packing cut.",
+      "risk": "Low. Also removes about 2,000 mallocs and frees a frame and heap fragmentation."
+     },
+     {
+      "name": "8-bit palette texel buffers in place of RGBA32",
+      "saves_mb_low": 0.18,
+      "saves_mb_high": 1.82,
+      "scenes": "Lobby 0.18, street 0.39, office 0.48, roof 0.93, docks 1.24, casino 1.82 (casino upper bound; about 1.45 for the 482,144 texels it draws). Up to 2.3 at the casino's load peak.",
+      "basis": "COUNTED",
+      "evidence": "Texel counts MEASURED in my run by walking the texture table: 61,520 (lobby) to 606,304 (casino), all RGBA32. createTexture expands 8-bit data through the colour map (gfx_tinygl.cpp:1097-1119); nearest buffer copies 4 bytes a texel (texelbuffer.cpp:93-98); the 8-bit source is freed after that (material.cpp:276-280). Saving = 3 bytes x texels.",
+      "cost": "Small: a new TexelBuffer class with an 8-bit index and a 256-entry palette (1 KB per colour map), index 0 transparent when the texture has alpha. It can take over the loaded 8-bit block, so the temporary RGBA copy at load goes too.",
+      "risk": "Low: same picture. One more table read per pixel, against four times fewer texel cache lines; speed effect not measured. The 1.26 MB of material source data in the casino is a separate item and is not counted here."
+     },
+     {
+      "name": "Half-size textures (one mip level down) at 320x240, after the palette cut",
+      "saves_mb_low": 0.04,
+      "saves_mb_high": 0.45,
+      "scenes": "Lobby 0.05, office 0.12, docks 0.31, casino 0.45",
+      "basis": "COUNTED",
+      "evidence": "Three quarters of the remaining 1-byte texels: 0.75 x 61,520 to 0.75 x 606,304. That the picture stays good enough is GUESSED, not tested.",
+      "cost": "Small: shrink at load and scale the texture matrix. An 8-bit palette image can only be point sampled, or matched back to the palette.",
+      "risk": "Visible loss on faces and close-ups. Keep as a last resort, or only for large textures."
+     },
+     {
+      "name": "Drop the 65,536-entry z table that the scout's lean bitmap cut added",
+      "saves_mb_low": 0.13,
+      "saves_mb_high": 0.26,
+      "scenes": "All scenes with a z-bitmap",
+      "basis": "COUNTED",
+      "evidence": "scout/apply-cuts.py, zblit.cpp part: lut = gl_malloc(65536 * sizeof(uint32)) = 262,144 bytes. Convert the z values once at upload to a 16-bit integer and only shift by 14 at the blit. My check of all 65,536 inputs: the same result for 64,888; the last 648 (the top 1%) differ and would be clamped. Low value: a 16-bit table for most inputs.",
+      "cost": "A few lines.",
+      "risk": "Low. Compare the z-buffer for each set on the PC, because of the 648 clamped values. May overlap with the bitmap part of this study: count it once."
+     },
+     {
+      "name": "Allocate the stored display only while a menu or pause uses it",
+      "saves_mb_low": 0,
+      "saves_mb_high": 0.15,
+      "scenes": "All scenes in play; no saving while a menu or pause picture is held",
+      "basis": "COUNTED",
+      "evidence": "_storedDisplay is created at start (gfx_tinygl.cpp:91-92) and replaced only by storeDisplay (gfx_tinygl.cpp:1222-1227). 320 x 240 x 2 = 153,600 bytes.",
+      "cost": "A few lines: create on store, free when the menu closes, handle a null pointer in the destructor and in getScreenshot.",
+      "risk": "Low, but the block is needed again when the menu opens in the fullest set, so the peak there does not fall. That is why low is 0."
+     },
+     {
+      "name": "Stencil as one bit per pixel in place of one byte",
+      "saves_mb_low": 0,
+      "saves_mb_high": 0.07,
+      "scenes": "All scenes",
+      "basis": "COUNTED",
+      "evidence": "Stencil buffer is width x height bytes = 76,800 (zbuffer.cpp:46-47). Shadows clear to 0xff, write 1 and test equal to 1 (gfx_tinygl.cpp:102, 582-601), so one bit is enough: 9,600 bytes.",
+      "cost": "Changes in the innermost loops of ztriangle.cpp for 67 KB.",
+      "risk": "Slower shadow pass, and shadows are 1,260 of 2,734 faces in the street. Poor value; do it last or not at all."
+     }
+    ]
+   },
+   "verdicts": [
+    {
+     "name": "Pack the two draw-call memories: shared state table, 20-byte vertices, clip at submit, drop off-screen faces, flush when full",
+     "holds": true,
+     "saves_mb_low": 4.2,
+     "saves_mb_high": 5.5,
+     "reason": "The current size is right: two fixed 3,145,728-byte buffers (graphics/tinygl/init.cpp:357-359) = 6.29 MB MEASURED (results/massif-lean-64.txt). scout/apply-cuts.py only made the size a switch; it did not pack anything, so there is no overlap. I re-ran the proposer's analysis on its FA/FB.jsonl logs: worst frame 2,734 faces, 10,096 vertices, 46 states, 2,639,924 bytes, no parse errors. After an unclipped transform, drawing uses only zp (clip.cpp:274-303). pc, colour and texture coordinates are needed only for clipping (clip.cpp:313-394), so clipping at submit is sound. \n\nCorrection: 20 bytes with 8-bit colours is not picture-identical. Colours are 16-bit values that are interpolated and only then shifted to 8 bits (zbuffer.h:53-71, ztriangle.cpp:91, 293-294). A byte-for-byte check would fail unless colours stay 4x16 bits = 24 bytes a vertex. With that and a rectangle per face (the 4-byte face header holds none) the worst frame is COUNTED at about 295 KB decimal. That fits 2 x 384 KB (saves 5.5 MB) but not 2 x 256 KB, so I drop the 5.7 high. Low case: 796 KB worst in 2 x 1 MB saves 4.19 MB, correct. \n\nOnly 8 sets were measured, so the mid-frame flush is required, not optional: today overflow is error() (zgl.h:259-262). Nothing was built."
+    },
+    {
+     "name": "Keep a hash and a rectangle per face in place of the previous frame (one packed buffer)",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.35,
+     "reason": "The claim about the code is right: the previous queue is read only for the comparison and its rectangles (zdirtyrect.cpp:141-159). The arithmetic is right too (384 KB minus about 44 KB). But the scout's speed result needs rasterising on core 1 while core 0 builds the next frame (SCOUT.md lines 461-473: casino 11.7, docks 10.9 fps). Without that the docks give 6.6-6.9 fps and the speed stop rule is met. That plan needs two live draw-call buffers whatever the comparison uses, so the saving is then 0. It also does not add to the 2 x 256 KB case of the first cut: one 256 KB buffer gives only about 0.22 MB. Count 0 in any total."
+    },
+    {
+     "name": "Queue list nodes: store the calls in order in the packed buffer, not in Common::List",
+     "holds": true,
+     "saves_mb_low": 0.02,
+     "saves_mb_high": 0.07,
+     "reason": "There is one heap node for each queued call in each of two lists (zgl.h:468-469, zdirtyrect.cpp:49, 243). COUNTED: 12-byte node plus header = 16 bytes; 2,100 calls x 2 x 16 = 67 KB in the street and docks, about 29 KB in the office (910 queued), about 19 KB in the lobby (600 queued). The list copy at zdirtyrect.cpp:243 briefly makes a further set of nodes, but not at the load peak. Depends on the packing cut. Tiny, but real, and it removes thousands of small mallocs a frame."
+    },
+    {
+     "name": "8-bit palette texel buffers in place of RGBA32",
+     "holds": true,
+     "saves_mb_low": 0.18,
+     "saves_mb_high": 1.8,
+     "reason": "Confirmed. createTexture expands 8-bit data to 4 bytes a texel (gfx_tinygl.cpp:1097-1119), the nearest buffer copies it as is (texelbuffer.cpp:93-98), and the 8-bit source is freed after that (material.cpp:276-280). The scout's cut only changed bilinear to nearest, so there is no overlap. The proposer's logs show every texture with texels is RGBA. getARGBAt is virtual, so a palette class fits; index 0 needs the _hasAlpha case. Saving is 3 bytes x texels: lobby 61,520 = 0.18 MB, office 158,784 = 0.48 MB, roof 0.93 MB, casino 606,304 = 1.82 MB before palettes. Palettes must be shared per colour map; 1 KB for each of 84 textures would cost 0.09 MB. \n\nThe docks figure is not firm: my re-run gives 382,592 texels in one script and 513,664 in the other, after different set orders, not 414,336. The casino is an upper bound, because textures of earlier sets are held; about 1.45 MB is the figure for the textures it draws. For the office use 0.48 MB. Speed effect unmeasured."
+    },
+    {
+     "name": "Half-size textures (one mip level down) at 320x240, after the palette cut",
+     "holds": true,
+     "saves_mb_low": 0.04,
+     "saves_mb_high": 0.4,
+     "reason": "Arithmetic is right (0.75 x texels after the palette cut: lobby 0.046, office 0.12, casino 0.45 as an upper bound). It is correctly placed after the palette cut, so no double count. Coordinates are scaled to 0-1 by the texture width (gfx_tinygl.cpp:1137-1139), so a smaller buffer works if _width keeps its original value. The picture quality is GUESSED: nobody made an image. An index image can only be point sampled, so faces and close-ups lose detail. Small textures should be left out, hence the lower high figure. Last resort; do not count it in a central total."
+    },
+    {
+     "name": "Drop the 65,536-entry z table that the scout's lean bitmap cut added",
+     "holds": true,
+     "saves_mb_low": 0.13,
+     "saves_mb_high": 0.26,
+     "reason": "Confirmed. scout/apply-cuts.py (zblit.cpp part) allocates 65536 x 4 = 262,144 bytes on first use and never frees it, so it is in the measured 32-bit peaks. My own check of all 65,536 inputs: 648 give more than 16 bits, the other 64,888 convert exactly to a 16-bit value shifted by 14. Of the 648, 163 also overflow 32 bits in the present table and wrap to arbitrary depths, so clamping changes those pixels; compare the z-buffer for each set. Converting in place at upload needs no new memory. It is an artefact of the scout's own cut and may also be in the bitmap area's list: count it once."
+    },
+    {
+     "name": "Allocate the stored display only while a menu or pause uses it",
+     "holds": true,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.15,
+     "reason": "Confirmed. The surface is created at start (gfx_tinygl.cpp:91-92), is screen-sized in the scout build (320 x 240 x 2 = 153,600 bytes), and is only rewritten in storeDisplay (gfx_tinygl.cpp:1222-1227), called from grim.cpp:1049 and lua_v1_graphics.cpp:469. Readers are getScreenshot with useStored and copyStoredToDisplay (gfx_tinygl.cpp:1204-1232); they and the destructor need a null check. The measured peaks come while a set loads, when no menu picture is held, so 0.15 MB does come off those peaks. The block is needed again when a menu opens in a full set and may then fail to allocate, so low stays 0."
+    },
+    {
+     "name": "Stencil as one bit per pixel in place of one byte",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.07,
+     "reason": "The size is right (zbuffer.cpp:46-49: 76,800 bytes to 9,600, saves 67 KB) and Grim uses only the values 0xff and 1 (gfx_tinygl.cpp:102, 584-601). But the stencil test and write are in the innermost pixel loops (ztriangle.cpp:67-80, 121-134, 184-197). They would become read-modify-write bit operations in a shadow pass that is 1,260 of 2,734 faces in the street, on a port that is already short of speed. The proposer also says do it last or not at all. Do not count it."
+    }
+   ]
+  },
+  {
+   "area": "assets",
+   "found": {
+    "summary": "Per-set data can give about 8.5 to 12 MB at the casino peak, but only 2.4 to 3.2 MB in the first office. That is not enough alone. The casino peak without SDL goes from 36.7 MB to about 25-28 MB. The office idle goes from 26.4 to about 23-24 MB. The room is 21-22 MB. The rest must come from the 6.3 MB draw-call queues, about 9 MB of Lua, and textures. I did not count those.\n\nTHREE CORRECTIONS TO THE SCOUT\n1. The casino is not inflated by a skipped exit script. I ran the existing build with a wrapper on mo.exit, rf.exit and cn.exit. All three ran on the forced switch, and the old costumes were freed (my run b.out: 'EXIT rf', then 'Freeing costume pigeon_idles.cos'). The keyframes loaded after the casino is entered add up to 5.6 MB of table size, the same as massif's 5.59, and they are the casino's own costumes. Going office to casino directly gives the same peak (38.24 against 38.26 MB). What is really carried over is the office's looping movie, 1.75 MB MEASURED, and about 0.85 MB of old raw files in the cache. The honest casino peak is about 36.5 MB on the PC, or about 34.9 MB without SDL, before other cuts. The forced jump does skip the story state, so the set of actors could still differ from real play.\n2. The '32.5 MB in the first office' is the load of the roof. The harness logs frame 300 after the switch has run (grim-run/out/m32.log, 'p 300'). The office itself never goes over 28.35 MB in that run, or 26.7 without SDL.\n3. The tour misses worse peaks (COUNTED from the data files):\n- The office tube scene has mo_tube_can_comp.bm and .zbm: 25 images each, 5.04 MB each when unpacked at full size. The loader unpacks all images before it converts one.\n- At least eight in-scene movies are 640x480 (se_water, me_tank, ly_win and others). They need about 3.2 MB of SMUSH buffers, not 1.5.\n- The raw file cache never evicts. It was 3.25 MB at the end of the tour and grows with play.\n\nPEAK WHILE A SET LOADS (MEASURED, highest minus steady): casino 2.6 MB, street 3.4, roof 4.0, docks 1.8, lobby 1.8. The old costumes are already freed before the new set loads. The excess is old blit images and texels that TinyGL holds until its draw-call queues turn over, plus full-size bitmaps during unpacking. Both can be fixed.\n\nWHAT DOES NOT HELP: models are only 0.5 MB and sound 0.2 MB. The 1.9-2.6 MB of small allocations come from about 800 places, with no single target. The PC count also includes glibc's 16-byte rounding on about 100,000 blocks. The badge heap may need 0.3-0.7 MB less (GUESSED), but fragmentation can take that back, so do not count it.\n\nThe savings below are for the scenes named in each item. The low figures do not overlap. Lazy keyframes are counted on top of packed keyframes. My runs are in /tmp/scratch/sets.gngG (logs in out/). I changed nothing in the repositories or the game data.",
+    "cuts": [
+     {
+      "name": "Pack keyframes: 16-bit values with a scale for each channel, constant channels stored once",
+      "saves_mb_low": 2.4,
+      "saves_mb_high": 3.4,
+      "scenes": "Casino 2.4-3.4; street 1.0-1.4; first office 0.5-0.7; roof about 0.7-1.0 with Manny's keys (GUESSED from the office and pigeon keys)",
+      "basis": "COUNTED",
+      "evidence": "KeyframeEntry is 56 bytes, all 32-bit fields (engines/grim/keyframe.h:76-83; sizeof 56 from gdb on the 32-bit build). I packed the real .key files: the casino's 158 files hold 94,066 entries, 5.27 MB. Fixed 26-byte entries give 2.88 MB, packing for each channel gives 1.84 MB. Office 1.11 to 0.64 or 0.44 MB, street 2.24 to 1.27 or 0.84 MB. Largest angle error 0.004 degrees. All frame numbers in the casino files are whole. massif has 5.59 MB resident in the casino (results/massif-lean-64.txt, snapshot 56).",
+      "cost": "One file: keyframe.cpp (loadBinary, loadText, animate). The file is already read as a stream, so there is no extra peak.",
+      "risk": "Low. A little more work for each animated node and frame. Do not drop the deltas: only 97% of them equal the step to the next key."
+     },
+     {
+      "name": "Load keyframes at first play and drop the least recently used (on top of packing)",
+      "saves_mb_low": 0.3,
+      "saves_mb_high": 1.2,
+      "scenes": "Casino most; about 0.1-0.3 in the office",
+      "basis": "GUESSED",
+      "evidence": "Animation's constructor loads the file for every component when the costume loads (engines/grim/animation.cpp:30-35, costume/keyframe_component.cpp init). MEASURED in a gdb run: only 14 different keyframes became active in the casino in 280 frames, of 158 loaded. The size of the working set in real play is not measured.",
+      "cost": "Animation needs a load on play and a cache with a size limit; save and restore must handle keys that are not loaded.",
+      "risk": "Medium. An SD read of 10-700 KB in the middle of a scene (largest file nk_dropkey.key, 733 KB) can cause a visible stall. Do this only if packing is not enough."
+     },
+     {
+      "name": "Remove the raw file cache, or free each entry after it is parsed",
+      "saves_mb_low": 0.7,
+      "saves_mb_high": 3.1,
+      "scenes": "First office and roof 0.7-0.85; casino 2.4-2.56; lobby at the end of the tour about 3.1; more later in a long game",
+      "basis": "MEASURED",
+      "evidence": "ResourceLoader's _cacheMemorySize read with gdb at each set change: 0.82 MB leaving the office, 2.56 leaving the casino, 3.25 at the end of the tour (207 files). ResourceLoader::uncache has no caller (engines/grim/resource.cpp:602, only its declaration in resource.h:101), so nothing is ever evicted. Most of it is .mat files, whose pixels are copied again in MaterialData::initGrim (material.cpp).",
+      "cost": "Small. Pass cache=false for materials, costumes and sprites, and look in the MaterialData list before the file is opened. 0.146 MB must stay while TrueType fonts are used, because FreeType reads from that buffer.",
+      "risk": "Low. More SD reads when a costume or colour map is loaded again. A cache of 100-200 KB for .cos files would hide most of that."
+     },
+     {
+      "name": "Stop the looping SMUSH movie at a set change",
+      "saves_mb_low": 1.7,
+      "saves_mb_high": 1.75,
+      "scenes": "Every set after the office in the tour (roof, casino, street, docks, festival, lobby). Nothing in the office or in a set that plays its own movie",
+      "basis": "MEASURED",
+      "evidence": "StopMovie() from the harness: office 27.90 to 26.18 MB; the peak of the whole run went from 38.26 to 36.50 MB (my run f.log). The log shows mo_ts.snm started in the office and no StopMovie call in the tour. MoviePlayer::deinit frees the buffers (engines/grim/movie/movie.cpp).",
+      "cost": "A few lines in GrimEngine::setSet, for a movie whose setup is not in the new set.",
+      "risk": "Low to medium. A script may start a movie just before it switches sets, or expect it to go on when Manny returns. Real play through the door runs the same exit script, but I did not test that way."
+     },
+     {
+      "name": "SMUSH: show the decoder's own frame, without the two extra copies",
+      "saves_mb_low": 0.23,
+      "saves_mb_high": 0.46,
+      "scenes": "Sets with a movie playing, first office included; up to 1.2 in sets with a 640x480 movie (not in the tour)",
+      "basis": "COUNTED",
+      "evidence": "massif: Blocky16 delta buffers 0.688 MB, the track's _surface 0.229, MoviePlayer's _externalSurface 0.229, tables 0.13, queued VIMA sound 0.29. The final step copies _curBuf to the surface (movie/codecs/blocky16.cpp:827), then getDstSurface copies it again (movie/movie.cpp:124). mo_ts.snm is 512x224.",
+      "cost": "Small to medium: hold the frame lock while the picture is halved into the blit image.",
+      "risk": "The timer callback decodes into the same buffers, so a missing lock gives torn frames. The three delta buffers must stay at full size: the codec refers to the two frames before."
+     },
+     {
+      "name": "Allocate an actor's shadow array only when a script gives it a shadow",
+      "saves_mb_low": 0.42,
+      "saves_mb_high": 0.47,
+      "scenes": "All sets",
+      "basis": "COUNTED",
+      "evidence": "Actor::Actor makes new Shadow[MAX_SHADOWS] for each actor (engines/grim/actor.cpp:107, MAX_SHADOWS 8 in actor.h:53). sizeof(Shadow) is 64 on the 32-bit build, so about 516 bytes for each actor. The log has 915 LoadActor calls, all kept. Only 7 SetActiveShadow calls in the run. The 64-bit massif has 0.60-0.64 MB at that line.",
+      "cost": "Small: about ten uses of _shadowArray in actor.cpp need a null check.",
+      "risk": "Low. Save and restore walk all eight slots and must write empty ones."
+     },
+     {
+      "name": "Pre-rendered bitmap fonts at half size in place of TrueType",
+      "saves_mb_low": 0.45,
+      "saves_mb_high": 0.75,
+      "scenes": "All sets",
+      "basis": "COUNTED",
+      "evidence": "massif has 0.67-0.81 MB for fonts plus 0.146 MB of raw .ttf files in the cache. Glyph pictures for all nine fonts are made at load and at full size (38 to 100 px, FontsHD/*.txt), 0.43 MB. Half size needs about a quarter of that. The high figure includes the raw .ttf files; it is not in the cache item's low figure.",
+      "cost": "A PC tool that writes bitmap fonts, and a path in FontTTF or BitmapFont. It also takes FreeType out of the plugin (0.4-0.5 MB of the 4 MB code area by the scout's estimate).",
+      "risk": "Low for memory. Nobody has judged text at 320x240 yet. Only 4 of the original .laf fonts are in the data, so the fonts must be made from the .ttf files."
+     },
+     {
+      "name": "Set change: empty TinyGL's draw-call lists and free disposed images and textures before the new set loads",
+      "saves_mb_low": 1.2,
+      "saves_mb_high": 2.2,
+      "scenes": "Peak only, not steady. Casino 2.0 of the 2.6 MB excess; similar cause expected in the street, docks, festival and lobby",
+      "basis": "MEASURED",
+      "evidence": "massif2.out, peak snapshot 28 against steady 56 in the casino: blit images 1.80 against 0.42 MB, texels 3.07 against 2.43. At the peak the old roof bitmap's line lists (0.92 + 0.21 MB) are still there and they are gone one snapshot later. Cause: a blit image lives until no queued draw call refers to it (graphics/tinygl/zblit.cpp:299-345), and disposeResources runs only when a frame is presented (zdirtyrect.cpp:246, 262). That the flush would free all of it is my reading of the code; I did not build it.",
+      "cost": "Small: call disposeDrawCallLists() and disposeResources() in GrimEngine::setSet and force a full redraw.",
+      "risk": "Low. The screen must be redrawn in full after it. If the raster moves to the second core, that core must be idle at this point."
+     },
+     {
+      "name": "Unpack bitmaps one image at a time and halve each before the next",
+      "saves_mb_low": 2.3,
+      "saves_mb_high": 2.5,
+      "scenes": "Peak only: loading the roof (the 32.5 MB figure). Up to 4.8 in the office tube scene, which the tour did not reach. Does not lower the casino peak",
+      "basis": "MEASURED",
+      "evidence": "massif2.out snapshot 11, the roof load: 2.57 MB of full-size 16-bit pixels that are zero one snapshot later. It matches flock_ws1_comp.bm: 204x105, 60 images, 2.57 MB. BitmapData::loadGrimBm unpacks every image before it calls createBitmap (engines/grim/bitmap.cpp). COUNTED for the office: mo_tube_can_comp.bm and .zbm are 497x203 with 25 images, 5.04 MB each.",
+      "cost": "Medium: createBitmap must take one image at a time, in loadGrimBm and gfx_tinygl.cpp.",
+      "risk": "Low. Needed in any case, because the tube scene would otherwise add about 5 MB to the office. Do not add this to the casino total."
+     }
+    ]
+   },
+   "verdicts": [
+    {
+     "name": "Pack keyframes: 16-bit values with a scale for each channel, constant channels stored once",
+     "holds": true,
+     "saves_mb_low": 2.3,
+     "saves_mb_high": 3.4,
+     "reason": "Holds, for the casino only. COUNTED: I re-ran the proposer's q.py on the real files. The 158 casino keys hold 94,066 entries x 56 bytes = 5.27 MB; all frame numbers are whole. Fixed 26-byte entries plus node headers give 2.76 MB, per-channel packing 1.67 MB. sizeof(KeyframeEntry)=56 confirmed with gdb on the 32-bit build. The entry's _flags is not read in KeyframeNode::animate (engines/grim/keyframe.cpp:263-302), so it can go. The file is parsed as a stream (loadKeyframe, resource.cpp:436-448, no cache), so there is no large load peak; one node must be scanned for its range first. Not in apply-cuts.py. Other scenes: street 1.0-1.4, first office 0.45-0.65 (both proposer's count, not re-run). Do not use the casino figure for the office. Low end cut a little for allocator overhead of 6,569 nodes."
+    },
+    {
+     "name": "Load keyframes at first play and drop the least recently used (on top of packing)",
+     "holds": true,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.8,
+     "reason": "Technically possible: Animation's constructor is the loader (engines/grim/animation.cpp:30-34) and _keyframe is only read in update(), which runs only when active (costume/keyframe_component.cpp:107-112). The size is GUESSED. After per-channel packing only about 1.7-1.9 MB is left in the casino, so 1.2 MB would need a working set of about 0.6 MB. The '14 active keys' came from 280 idle frames without dialogue, while the casino's keys include many Charlie line animations (cc_line*.key, cc 1.99 MB unpacked) that play in talk. Each miss is an SD open plus read in the middle of a scene. Do not plan on it: low is 0. It is about 0-0.2 in the office."
+    },
+    {
+     "name": "Remove the raw file cache, or free each entry after it is parsed",
+     "holds": true,
+     "saves_mb_low": 0.5,
+     "saves_mb_high": 2.4,
+     "reason": "MEASURED sizes confirmed in the proposer's out/dg.out: 824,920 bytes leaving the office, 849,653 leaving the roof, 2,562,656 leaving the casino, 3,248,774 at the end. uncache() has no caller (resource.cpp:602), and putIntoCache only adds (resource.cpp:311-322). But 146,012 bytes of that are TrueType files that FreeType reads in place (massif2.out, loadFont resource.cpp:395), so the real figures are 0.68 MB (first office), 0.70 (roof), 2.42 (casino), about 3.1 (lobby at the end of the tour). The proposer's low of 0.7 is slightly high. Subtract 0.1-0.2 more if a small .cos cache is kept, hence 0.5. High is set to the casino, the scene that sets the budget. Safe: material pixels are copied (material.cpp:148-150) and Material::reload opens the file again (material.cpp:259-271). For the saving at no extra reads, the MaterialData lookup must move before the file open. Costs more SD opens at each set change. Not in apply-cuts.py."
+    },
+    {
+     "name": "Stop the looping SMUSH movie at a set change",
+     "holds": true,
+     "saves_mb_low": 1.7,
+     "saves_mb_high": 1.75,
+     "reason": "The saving holds, but the explanation is wrong, in a useful way. MEASURED (my gdb run, refute.CJIZ/out/mv.out): at the change from office to roof the movie is mo_ts.snm with looping=0, finished=1, frame=40, and its 512x224 surface is still allocated. The file has 41 frames of 100 ms. So it is a finished movie whose buffers are never freed: MoviePlayer::prepareFrame sets _videoFinished and returns (movie/movie.cpp:89-103) before handleFrame, the only place that calls deinit (movie/smush.cpp, handleFrame). Size MEASURED: frame-300 peak 32.49 to 30.73 MB, casino peak 38.26 to 36.50 MB (proposer's f.log against m32.log). The fix is to free the buffers when a non-looping movie ends. That is safer than stopping a movie in setSet, and it also saves 1.7 MB in the office once the 4-second movie has ended. Nothing is saved while a movie plays. A finished 640x480 cutscene would leave more behind (not measured). Not in apply-cuts.py."
+    },
+    {
+     "name": "SMUSH: show the decoder's own frame, without the two extra copies",
+     "holds": true,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0.46,
+     "reason": "The two copies are real: memcpy(dst, _curBuf) in movie/codecs/blocky16.cpp:827 and copyFrom in movie/movie.cpp:124; 512x224x2 = 229,376 bytes each, COUNTED. But the saving exists only while a movie is playing. In the tour the only movie, mo_ts.snm, ends after about 4 seconds, and its buffers are already counted in full in the item 'Stop the looping SMUSH movie' (1.7-1.75 MB includes these 0.46 MB). Counting both is double counting for the roof, the casino and the settled office. None of the measured peaks comes while a movie plays. Low is 0. The buffers are rotated after the copy (blocky16.cpp, after line 827), so the code must keep a pointer to the buffer that was shown last."
+    },
+    {
+     "name": "Allocate an actor's shadow array only when a script gives it a shadow",
+     "holds": true,
+     "saves_mb_low": 0.42,
+     "saves_mb_high": 0.46,
+     "reason": "Holds. sizeof(Shadow)=64 confirmed with gdb on the 32-bit build; MAX_SHADOWS is 8 (actor.h:53) and the array is made in every constructor (actor.cpp:107). COUNTED: 893 LoadActor calls before the first office is entered and 914 by the street (proposer's b.out), x 516 bytes = 0.46-0.47 MB. massif on 64-bit has 0.637-0.651 MB at actor.cpp:107. Only 7 SetActiveShadow calls. Needs null checks at the uses in actor.cpp (205, 384, 1789, 1833, 1898-1911, 2424-2433); restoreState walks all slots (actor.cpp:380-410) and must not allocate for empty ones. Check that no other area (small allocations, or objects made by scripts) claims the same line. Not in apply-cuts.py."
+    },
+    {
+     "name": "Pre-rendered bitmap fonts at half size in place of TrueType",
+     "holds": true,
+     "saves_mb_low": 0.4,
+     "saves_mb_high": 0.6,
+     "reason": "Holds at a lower figure. massif2.out: glyph pictures 433,260 bytes, glyph hash maps 124,992 + 73,728, FreeType glyph loader 68,864 - on the 64-bit build, so the maps are smaller on 32-bit. The 0.81 MB upper value is a 64-bit figure. Half-size glyphs need about 0.11 MB, plus about 0.05 MB of character headers and index tables for nine fonts (COUNTED roughly). Net about 0.4-0.45 MB, plus the 146,012 bytes of raw .ttf files = about 0.6 MB. I excluded those files from the cache item, so there is no double count. More work than stated: widths and heights from the font are used in 640x480 game coordinates, so metrics must be doubled; BitmapFont::render only knows two pixel values (0x80 and 0xFF, font.cpp), so anti-aliasing is lost; save games store FontTTF objects. The FreeType code saving gives no heap unless the fixed 4 MB plugin area is made smaller."
+    },
+    {
+     "name": "Set change: empty TinyGL's draw-call lists and free disposed images and textures before the new set loads",
+     "holds": true,
+     "saves_mb_low": 1.7,
+     "saves_mb_high": 2.3,
+     "reason": "Holds, and I tested it. MEASURED: I ran the existing 32-bit build under gdb and called disposeDrawCallLists() and disposeResources() at the end of GrimEngine::setSet (patched grim.cpp:1558). Runs refute.CJIZ/out/base.log and disp.log: casino peak 38.25 to 36.46 MB (1.79), first roof peak 32.48 to 30.16 (2.32), street 33.88 to 32.09 (1.79), return to the office 35.04 to 33.29 (1.74). The run went on through later sets to the normal end of the script; I did not look at pictures. The old set is deleted before that point (grim.cpp, setSet). Peak only: the settled heap does not change. For the casino use 1.8, not 2.0-2.2. If another area removes the previous-frame draw-call list (dirty rectangles off), most of this is the same saving: do not add both. The rasteriser on the second core must be idle at the call."
+    },
+    {
+     "name": "Unpack bitmaps one image at a time and halve each before the next",
+     "holds": true,
+     "saves_mb_low": 0.7,
+     "saves_mb_high": 3.8,
+     "reason": "The transient is real, but the claimed net saving at the roof is wrong, and so is the claim that the tour did not reach the tube scene. loadGrimBm unpacks all images before createBitmap (bitmap.cpp:138-170). MEASURED with breakpoints (refute.CJIZ/out/bm.out): flock_ws1_comp.bm takes the heap to 32.48 MB, but in the next frames the ordinary 640x480 background and z-bitmap reach 31.71 MB, so the roof's peak falls by only 0.77 MB (also 30.16 to 29.39 with the set-change flush). Not 2.3-2.5. The tube images mo_tube_can_comp.bm and .zbm (25 images of 497x203, 5.04 MB each) are loaded when the office starts, at a heap of only 20.3 MB, so they do not show in the first-office peak (26.2 MB, below the later 28 MB). They do show on a RETURN to the office: I ran office, roof, office and got a peak of 35.04 MB, 33.29 with the flush, against 28.4-28.6 MB settled; the next highest load step is 29.48 MB, so this cut gives about 3.8 MB there. That return peak is higher than any peak in the scout's tour except the casino, and it is ordinary play, so this cut is required. It gives 0 in the casino and about 0 in the street. Low is the roof, high is the return to the office. apply-cuts.py halves and frees only after all images are unpacked, so it is not counted yet."
+    }
+   ]
+  },
+  {
+   "area": "budget",
+   "found": {
+    "summary": "The room is about 25.8-26.5 MB, not 21-22 MB. That is 4-5 MB more than the scout assumed, with the 4 MiB plugin area still at full size. Shrinking the area to fit grim makes it about 27-28.5 MB. The first office still does not fit on room alone. All MB here are 10^6 bytes, the scout's unit.\n\nWHERE THE SCOUT'S 21-22 WENT WRONG (SCOUT.md:206-208)\n1. The 28.4 MB start value equals a Duke3D figure, not a ScummVM one: 28,443,112 bytes \"Duke3D, before the engine starts\" (tanmatsu-skills storage-memory.md:501). Duke3D carries about 3 MB of its own PSRAM .bss (same file, line 582).\n2. ScummVM's own badge figure is 30.6 MB free at the end of an 11-minute Beneath a Steel Sky game (tanmatsu-scummvm NOTES.md:95-98, MEASURED on the badge 2026-12-07). It already includes the panel framebuffers, ScummVM's .bss, the 256 KB game stack (tanmatsu_system.cpp:42,294), the 320x200 backend buffers and Sky's heap. It predates the plugin area.\n3. Backend buffers at 320x240x16 are small. Two output pictures plus one screen are 0.46 MB and the overlay is 0.15 MB (tanmatsu_graphics.cpp:27-28, 77-78, 397-398), 0.61 MB in total. Sky's 320x200 set was already 0.47 MB, so only about 0.14 MB is new. The 2.9 MB was for 640x480.\n\nROOM, COUNTED FROM THE MEASURED 30.6\n30.6 - 4.19 (plugin area) - 0.14 (larger buffers) - 0.2 to 0.35 (costs below) = 25.9-26.1. Add 0 to 0.6 because Sky's heap and ScummVM's core heap are inside the 30.6 while the core is also inside grim's figure. I quote 25.8-26.5. Cross-check: the port kit's example logs 31,421,344 bytes free at start (tanmatsu-port-kit README.md:250). Weak points: the 30.6 is one rounded figure from a build 19 days old, before the later read buffer and file caches. The next badge run should log it again.\n\nDEMAND ON THE BADGE'S ALLOCATOR (MEASURED, my own runs)\nI ran the existing 32-bit build with the same cuts on core 11, with ESP-IDF 6.0.2's TLSF heap preloaded in place of glibc's. A plain run first reproduced the scout's 38.26 MB. Peaks with TLSF, less about 1.6 MB of SDL:\n- lobby load 26.4\n- first office 30.5\n- docks 31.7\n- street 32.0\n- casino 36.3 (still the forced-switch upper bound)\n\nFRAGMENTATION (MEASURED, same runs)\nIt is a small problem at the peak. On the tour without the casino (peak 33.34 MB), a 33.79 MB pool failed one 614,400-byte allocation; a 34.20 MB pool had no failure. So keep about 0.5-0.9 MB above the peak. After a big set, free holes of 4-10 MB stay below the top, but later sets reused them. This was one route of seven set changes, not a long play session.\n\nVERDICT\nAgainst 27-28.5 MB of room with the area shrunk, less 0.5-0.9 MB for fragmentation:\n- The lobby set fits, barely.\n- The office is about 3-4 MB short, or 2-3 MB with grim code moved to flash.\n- Docks and street are about 4-5.5 MB short.\n- The casino is about 9-10 MB short on its upper-bound figure.\nRoom alone does not turn the no-go. It does cut what the engine side must find to roughly 3-5 MB for everything except the casino.\n\nCOSTS THE SCOUT LEFT OUT\n- SD bounce buffer: 128 KB in PSRAM (fastread.c:28,85). COUNTED.\n- Open files: a 4 KB FatFS sector cache each (FATFS_PER_FILE_CACHE, 4096-byte sectors), up to 24 files, 4 big ones kept open (main.c:111, dircache.c:52). About 0.04-0.1 MB. COUNTED/GUESSED.\n- Folder cache: under 0.1 MB. GUESSED.\n- Debug builds only: log ring 32 KB and profiler 64 KB (sdlog.c:23, profiler.c:32).\n- Fragmentation reserve: 0.5-0.9 MB. MEASURED as above.\n- Already inside the 30.6: game stack, framebuffers. Audio blocks (4 x 4 KB, audio.c:28-47) are in internal RAM.\n- Allocator overhead is a gain, not a cost (see cuts).\n\nINTERNAL RAM\nLittle help. Sky left 134,411 bytes free, largest block 63,488, and 65,536 of that is the configured reserve. Blocks of 128 bytes or less already go there first (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=128).\n\nNOTE FOR ADDING UP\nThe first entry is a correction to the budget, not a cut in the engine. The last three plugin entries stack on each other in order. My test files are in /tmp/scratch/grimroom.PUlm; nothing was written in any repository or in the game data.",
+    "cuts": [
+     {
+      "name": "Budget correction: ScummVM's own free-PSRAM figure and 320x240 buffers (room, not an engine cut)",
+      "saves_mb_low": 4,
+      "saves_mb_high": 5,
+      "scenes": "all",
+      "basis": "COUNTED",
+      "evidence": "Built on a badge measurement: 30.6 MB free at the end of a Sky game (tanmatsu-scummvm NOTES.md:95-98), against the scout's 28.4, which matches Duke3D's 28,443,112 (storage-memory.md:501). Buffers at 320x240 are 0.61 MB, not 2.9 (tanmatsu_graphics.cpp:27-28,77-78,397-398). 30.6 - 4.19 - 0.14 - 0.2..0.35 + 0..0.6 = about 25.8-26.5, against 21-22.",
+      "cost": "None. One badge run of the current ScummVM build to read the heartbeat line again.",
+      "risk": "The 30.6 is one rounded figure from an early build (2026-12-07), before the bounce buffer and file caches, which I subtracted by count. It could be off by a few tenths."
+     },
+     {
+      "name": "Shrink the 4 MiB plugin area to the size of the grim plugin",
+      "saves_mb_low": 0.6,
+      "saves_mb_high": 1.1,
+      "scenes": "all",
+      "basis": "COUNTED",
+      "evidence": "Area is a static 4096 KB array (tanmatsu_plugins.cpp:44-51), set by one CMake value (components/scummvm/CMakeLists.txt:348). Trial link 2,584,296 bytes at -Os or 3,104,514 with the rasteriser at -O2 (SCOUT.md:289-290, .bss included), plus an estimated 0.4-0.5 MB of FreeType (SCOUT.md:296-298): 3.0-3.6 MB of 4.19.",
+      "cost": "Small: a build setting. All plugins must be linked again. scumm.plg needs 2.3 MB, so it still fits in the shared app.",
+      "risk": "Low. The trial link was not a real plugin link and has never run. The low figure is the faster -O2 rasteriser."
+     },
+     {
+      "name": "Trim unused rasteriser templates (fog first) and shrink the area with them",
+      "saves_mb_low": 0.7,
+      "saves_mb_high": 1.1,
+      "scenes": "all",
+      "basis": "COUNTED",
+      "evidence": "nm on the existing trial-plugin.elf: fillTriangle 741,300 bytes in 272 instances, putPixelNoTexture 386,654 in 256, putPixelTexture 303,796 in 254, together 1.43 MB. Instances with fog on are 396,744 bytes of fillTriangle alone. A grep of engines/grim finds no TGL_FOG or tglFog. Stencil, alpha test and blending are used (gfx_tinygl.cpp:583, 687, 493), so they cannot all go.",
+      "cost": "Small to medium: fix the fog parameter to false in ztriangle.cpp, then drop other combinations that the game never asks for.",
+      "risk": "The low figure assumes that half of the putPixel instances are fog too. The high figure needs a log of the combinations in use; a missed one draws wrongly. Under about 2.3 MB the area is too small for scumm.plg, so grim then needs its own app build."
+     },
+     {
+      "name": "Grim-only app: move cold engine code from the PSRAM plugin into the app in flash",
+      "saves_mb_low": 0.3,
+      "saves_mb_high": 1.3,
+      "scenes": "all",
+      "basis": "GUESSED",
+      "evidence": "The app runs from flash, not PSRAM (CONFIG_SPIRAM_XIP_FROM_PSRAM is not set). Hard limit 3,276,800 bytes for each app (NOTES.md:104). The core is about 1.9 MB with ESP-IDF (NOTES.md:135-136), which leaves about 1.3 MB in a build with no other engine. The release app of today has about 0.35 MB left (SCOUT.md:294). The whole plugin does not fit: 1.9 + 1.5-1.9 trimmed is over the limit.",
+      "cost": "Medium: a second app variant, a split of the engine between app and plugin, and another AppFS slot of about 3.2 MB.",
+      "risk": "Flash is slower than PSRAM on a cache miss, so only cold code may move, and frame rate is already the other limit. The app also grows by the symbols that the plugin needs, which nobody has measured."
+     },
+     {
+      "name": "TLSF allocator is tighter than the PC's glibc",
+      "saves_mb_low": 0.3,
+      "saves_mb_high": 0.37,
+      "scenes": "all (0.35 office, 0.37 casino, 0.25 lobby load)",
+      "basis": "MEASURED",
+      "evidence": "Own run of build-host32/scummvm-classic with ESP-IDF 6.0.2's tlsf.c preloaded: whole-run peak 37.89 MB against 38.26 for the same script without it; office 32.14 against 32.49; lobby load 27.97 against 28.22. Files base.log, tlsf.log and tlsf.shim in /tmp/scratch/grimroom.PUlm.",
+      "cost": "None: the badge has it already. The demand figures in my summary include it, so do not subtract it twice.",
+      "risk": "The fragmentation reserve of 0.5-0.9 MB, measured in the same runs, is larger than this gain."
+     },
+     {
+      "name": "Small blocks in internal RAM",
+      "saves_mb_low": 0.05,
+      "saves_mb_high": 0.2,
+      "scenes": "all",
+      "basis": "GUESSED",
+      "evidence": "Blocks of 128 bytes or less go to internal RAM first (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=128). Sky left 134,411 bytes free, of which 65,536 are reserved (NOTES.md:98, CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL): about 0.07 MB more. In my run a 128 KB internal pool filled completely with grim's small blocks (int.shim: 130,148 bytes) and took 0.13 MB off the peak.",
+      "cost": "None for the first 0.07 MB. The high figure needs the L2 cache cut from 256 to 128 KB.",
+      "risk": "A smaller L2 cache slows a renderer that is already short of speed. Internal RAM that runs out breaks SD transfers and task creation."
+     },
+     {
+      "name": "Fewer backend picture buffers",
+      "saves_mb_low": 0.15,
+      "saves_mb_high": 0.46,
+      "scenes": "all",
+      "basis": "COUNTED",
+      "evidence": "Two output pictures, one screen and one overlay at 320x240x16 are 153,600 bytes each (tanmatsu_graphics.cpp:77-78, 397-398). TinyGL has its own colour buffer as well.",
+      "cost": "Small to medium: one output picture in place of two, no separate screen copy, overlay made only while a menu is open.",
+      "risk": "With one output picture the game core waits for the present on the other core. An overlay made on demand can fail when memory is full, just when the menu opens."
+     },
+     {
+      "name": "One panel framebuffer in place of two",
+      "saves_mb_low": 0,
+      "saves_mb_high": 0.77,
+      "scenes": "all",
+      "basis": "COUNTED",
+      "evidence": "main.c:202 asks for num_fbs = 2; each is 800x480x2 = 768,000 bytes. display.c:171-185 asks the driver for two buffers and otherwise allocates a scratch buffer of the same size, so changing the number alone saves nothing.",
+      "cost": "Medium: a present path that draws into the visible buffer.",
+      "risk": "Visible tearing. Low value is 0 because I do not recommend it."
+     }
+    ]
+   },
+   "verdicts": [
+    {
+     "name": "Budget correction: ScummVM's own free-PSRAM figure and 320x240 buffers (room, not an engine cut)",
+     "holds": true,
+     "saves_mb_low": 3.3,
+     "saves_mb_high": 4.7,
+     "reason": "Core claim survives. MEASURED on badge: 30.6 MB PSRAM free at the end of an 11 min Sky game (tanmatsu-scummvm NOTES.md:95-98). That build already had two panel framebuffers (num_fbs=2 is in the first commit aab2343, main.c). The unit must be 10^6 bytes: 30.6 MiB would be 32.1 MB, more than 33.55 less 1.54 of framebuffers. The scout's 28.4 equals Duke3D's 28,443,112 (storage-memory.md:501), and Duke3D has about 3 MB of its own .bss (same file). Cross-check: a port-kit example starts with 31,421,344 free (tanmatsu-port-kit README.md:250). Buffers COUNTED at 320x240x16: 4 x 153,600 = 0.61 MB (tanmatsu_graphics.cpp:77-78, 397-398), not 2.9. The plugin area is subtracted (tanmatsu_plugins.cpp:51). Gross gain is 3.8-5 MB over 21-22. I charge the TLSF fragmentation reserve here, net of TLSF's smaller block overhead (0.1-0.6 MB), because no other entry carries it. Weak points: one rounded figure from a 2026-12-07 build, before the plugin system and later caches; no current build output exists to check today's .bss. This is room, not a cut: do not count it again on top of a corrected budget."
+    },
+    {
+     "name": "Shrink the 4 MiB plugin area to the size of the grim plugin",
+     "holds": true,
+     "saves_mb_low": 0.3,
+     "saves_mb_high": 1,
+     "reason": "Mechanism is real: a static array sized by one CMake value (tanmatsu_plugins.cpp:44-51, components/scummvm/CMakeLists.txt:348). COUNTED: my own size run on the trial links gives 2,584,454 (-Os) and 3,104,514 (rasteriser -O2), .bss included; plus 0.4-0.5 MB estimated FreeType (SCOUT.md section 4). Low figure cut: those links use engine objects at -Os, but the port compiles plugins at -O2 (CMakeLists.txt, svm_plugin_ options), which adds about 0.15 MB (798,491 against 648,015). Theora and Vorbis for the transcoded cutscenes are not in the size either (SCOUT.md section 4) and would take more of the area if they go in the plugin. All other plugins must still fit; scumm.plg needs 2.3 MB, which is fine here. Not a real plugin link and never run."
+    },
+    {
+     "name": "Trim unused rasteriser templates (fog first) and shrink the area with them",
+     "holds": true,
+     "saves_mb_low": 0.7,
+     "saves_mb_high": 1,
+     "reason": "Confirmed and better founded than proposed. My own nm count on the existing trial ELFs: all instances with kFogMode=true are 764,214 bytes at -Os and 956,818 at -O2 (fillTriangle, putPixelNoTexture and putPixelTexture together, of 1,431,750 and 1,822,032). Grep finds no TGL_FOG or tglFog in engines/grim, and _fogEnabled selects the instance at ztriangle.cpp:769, so fixing it to false is safe. Not in the cuts of apply-cuts.py (SCOUT.md Test B file list). High figure lowered: scissor, stencil, alpha test and blending are used, scissor by the dirty rectangles (zdirtyrect.cpp:447, 504), and the shared area cannot go below about 2.3 MB while scumm.plg uses the same app. Only worth something together with the area shrink; it stacks on it and does not overlap."
+    },
+    {
+     "name": "Grim-only app: move cold engine code from the PSRAM plugin into the app in flash",
+     "holds": true,
+     "saves_mb_low": 0.3,
+     "saves_mb_high": 0.8,
+     "reason": "GUESSED, and I lower the high figure. CONFIG_SPIRAM_XIP_FROM_PSRAM is not set, so app code does run from flash and costs no PSRAM. The hard limit is 3,276,800 bytes for each app (NOTES.md:101-104). Core about 1.9 MB is an early figure (NOTES.md:135-136); the app has grown since (highres, -O2 blits +54 KB, FreeType helpers +31 KB) and grim adds unmeasured core symbols, so 1.3 MB of space is a ceiling, not an expectation. Only cold .text and .rodata may move; the rasteriser, vertex code, Lua core and animation should stay in PSRAM, and frame rate is already marginal. It needs a second app build, a split of the engine across app and plugin, and an AppFS slot of about 50 of 127 pages on a badge where AppFS is already contended. Stacks after the two area entries: the same bytes must not be trimmed and moved."
+    },
+    {
+     "name": "TLSF allocator is tighter than the PC's glibc",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0,
+     "reason": "The measurement is right (MEASURED, tlsf.shim: whole-run peak 37,885,036 and office 32,136,944, against 38.26 and 32.49 in results/heap-cuts.txt), but it is not a saving to add. The same runs show that TLSF needs more pool than its peak: at a peak of 33.335 MB a 33.79 MB pool failed one 614,400-byte allocation and a 34.20 MB pool had none. The proposer's own 0.5-0.9 MB reserve is larger than the 0.25-0.37 MB gain, so the net effect is a cost of about 0.1-0.6 MB. I charged that net cost to the budget entry. The proposer's demand figures already include the gain, so adding it would count it twice."
+    },
+    {
+     "name": "Small blocks in internal RAM",
+     "holds": true,
+     "saves_mb_low": 0.03,
+     "saves_mb_high": 0.12,
+     "reason": "CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=128 is set, so small blocks go to internal RAM first without any work. Sky left 134,411 bytes free, of which 65,536 are the reserve (NOTES.md:98), so about 0.07 MB is left. The 0.13 MB is MEASURED only for an assumed 128 KB pool on the PC (int.shim: 130,148 bytes internal, peak 33,205,400 against 33,335,168). Getting that much on the badge means cutting the L2 cache from 256 to 128 KB, which slows a renderer that is already at 6-8 fps, so I do not count it in full. Low figure lowered because grim's tasks, plugin reads (8 KB internal stack, tanmatsu_plugins.cpp) and SD buffers also need internal RAM. Near noise level."
+    },
+    {
+     "name": "Fewer backend picture buffers",
+     "holds": true,
+     "saves_mb_low": 0.15,
+     "saves_mb_high": 0.31,
+     "reason": "COUNTED: each buffer is 153,600 bytes and all four are in the 0.61 MB of the budget entry, so there is no double count. One output picture in place of two is credible: 0.15 MB, at the cost of the game core waiting for the present. Removing _screen is possible only if the present reads TinyGL's own persistent buffer: the engine sends only dirty rectangles (gfx_tinygl.cpp:185-193), so the backend needs one complete persistent picture. That gives the second 0.15 MB with an engine and backend change. The overlay on demand is not counted: it is created in the constructor at a fixed size, and allocating it when memory is full fails exactly when a menu or error dialog must open; the launcher needs it at start too."
+    },
+    {
+     "name": "One panel framebuffer in place of two",
+     "holds": false,
+     "saves_mb_low": 0,
+     "saves_mb_high": 0,
+     "reason": "Arithmetic is right (800x480x2 = 768,000 bytes) but it is not a usable saving. display.c:171-185 asks the driver for two buffers and otherwise allocates a scratch buffer of the same panel size, so num_fbs=1 alone saves nothing. Drawing with the PPA straight into the visible buffer gives visible tearing and undoes the port's refresh-signal flip (d91fe21). The proposer gives a low value of 0 and does not recommend it. Treat it as a last-resort option of 0.77 MB, not as part of a sum."
+    }
+   ]
+  }
+ ]
+}
