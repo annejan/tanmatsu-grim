@@ -89,6 +89,8 @@ again on demand. Not built.
 | 6 (6e5f661) | Matrix inverse in single precision; time of the present job and of the wait for it in each line | Badge 14:19: docks, one thread, 5.13 turns a second idle and 5.14 turning. At the switch to the worker the engine's task stopped: ESP-IDF's `pthread_self()` asserts in a task that `pthread_create()` did not make |
 | 7 (9ff1ad2) | The app's 3D maths (`math/*.cpp`) with the float flags too, `floor`/`ceil`/`fmod` as float, thread identity from `xTaskGetCurrentTaskHandle()` | not run by itself |
 | 8 (c7dd665) | Timed run with the casino first, degrees turned and the name of the set in each line | Badge 14:31 to 14:33: see "Second badge test" |
+| 9 (935a438) | The playable build: arrows as keys, Shift as the run key, F2 save and F3 load, speech and effects (WAV chunk walk), silent in-scene movies, a message past the pack, timed run armed by `timed.txt` | PC checks only |
+| 10 | Timed run waits for the game's own start, walks left and right in place, logs the distance | not yet on the badge |
 
 ## Second badge test (build 8, 2026-12-26 14:31)
 
@@ -158,6 +160,94 @@ core 0; "2t" phases have the present worker on core 1.
   the newest not last. `tools/tphase.py` puts them in order with the log
   clock of the profiler's start (`TPHASE_START`). addr2line has no name
   for libgcc and the ROM; the symbol table has.
+
+## Round 6 on the PC (2026-12-26 afternoon): timing, keys, speech, memory, play pack
+
+**Nothing in the game depends on the frame rate.** The same start of the
+game with the frame time forced to 33, 80, 180 and 250 ms
+(`scout/rate.py`, `STEP`): a steady turn is 350.0 degrees a second and a
+straight walk 0.400 units a second at every step, and a spoken line
+(`/moma006/`, 3.93 s of sound) keeps Manny talking for 4.36, 4.32, 4.14
+and 4.00 s (the end is seen at the next frame). The badge's 272 to 509
+degrees a second measured something else: the arrow keys walk Manny
+towards that side of the picture, and with LEFT held he ran into a wall
+and flapped between two directions (yaw -68.79, then -11 or 1). The
+earlier "turning" phases were walking phases, and that is also how the
+game left the casino in build 1 (through a door). In build 8 it left
+because the game's own start script was still running when the test
+jumped (8 s were not enough on the badge) and put Manny back in his
+office. Build 10 waits for the start and walks left and right in place.
+
+**Speech and sound effects were silent until now.** The remaster's WAV
+files have a LIST chunk (26 bytes, "Lavf55.48.101") between `fmt ` and
+`data`. The engine reads the data length at a fixed place, gets 26, and
+every effect and spoken line ended after 26 bytes; the talk then lasted
+its 500 ms minimum. This is upstream v2026.4.0 with this data, not a cut.
+`scout/apply-cuts11.py` walks the chunks. What the owner heard at 14:31
+was music only (`.imc`, another path).
+
+**A silent in-scene movie stopped the program.** `lxws.snm` (set lx) has
+no Wave chunk; the decoder makes an audio track at 0 Hz and
+`Audio::makeRateConverter` asserts. `scout/apply-cuts12.py` gives it an
+empty 22050 Hz track.
+
+**Keys.** The sibling's backend moves a pointer with the arrows and
+sends letters as a press and release at once. Here: the arrows are key
+events (down when pressed, up when released), both Shift keys send
+`KEYCODE_LSHIFT` (run), letters and Enter as before, F6 is ScummVM's own
+menu. The game's F1 menu and its `q` exit do nothing in this build: the
+remaster's menus are overlay pictures and a pointer, and the classic
+path has neither (PC: Manny's place and the picture are the same with
+and without the key). So saving is the port's: F2 writes `grim01.gsv`,
+F3 reads it (`port/grim_test.cpp`, through `grim_port_key_hook`). PC:
+save in the garage, jump to the office, load: back at the same place,
+a line spoken after it; the file is 3.7 MB. Not tried on the badge:
+any key, F6's menu on this engine, the time a 3.7 MB save takes.
+
+**Full-screen cutscenes are still missing** (SCOUT.md "Cutscenes": the
+remaster has them only as 1080p Theora). The game goes on without them;
+the story has holes until they are transcoded.
+
+**Memory, 32-bit PC build, real data, all cuts, speech in every set**
+(`scout/tourpeaks.py`):
+
+| Where | Peak while loading | With a line spoken |
+|---|---|---|
+| Start, Manny's office (year 1) | 20.18 MB | 18.62 |
+| lb (year 1, in-scene movie) | 18.42 | 16.35 |
+| Casino cn (year 2) | 22.09 | 21.43 |
+| Docks dd | 21.17 | 20.33 |
+| lx (elevator movies) | 21.01 | 21.07 |
+| vi, ei, ac, ck (year 3) | 21.02, 19.98, 19.24, 17.52 | 17.81, 19.45, 17.53, 16.78 |
+| ly (year 4, three movies) | 23.50 | 22.62 |
+| th, me, mf, td (year 4) | 20.83, 19.04, 18.18, 18.18 | 19.71, 18.28, 16.58, 16.52 |
+
+Speech costs under 0.6 MB and never made the peak. The casino's 22.09
+is the point at which the badge had 8.33 MB free; `ly` is 1.41 MB more,
+so about 6.9 MB would be left there. 19 sets of about 120 were tried.
+`nq` did not load by a scripted jump (the scripts stopped there).
+
+**Play pack** (`tools/playpack.py`, 102 MB, 29 files, in
+`~/scout-data/grim-play-pack/`): DATA000.LAB whole, and for
+Manny's office, the hallway, the lobby, the garage and Glottis' shop
+(mo ha lo ga gs) the files with the set's name in front, everything
+their scripts and costumes name, the English speech of the lines in
+those scripts (966 files, 19.7 MB) and the music a PC tour opened (16.3
+MB). That is the start of the game up to the drive out of the garage to
+the first client; 5 of about 120 sets. A PC tour of the five sets on
+the pack gives the same output as on the full game. Not played by a
+person: a puzzle may want a file the scripts name in a way the tool
+does not see. A step outside the pack ends in the engine's "Could not
+find scene file tu.set"; the app then says that the test pack ends
+there and that the save is kept (`main/main.c`), and returns to the
+launcher on a key. By USB at 70 KB/s the pack takes about 24 minutes.
+Under 100 MB with whole year 1 is not possible: year 1 in English is
+388 MB (music 126, bitmaps 81, speech 67).
+
+**PC binaries.** `scout/build-float.sh` with `OUT=scummvm-pack
+DETECT=<folder>` links the port's detection table: without it a pack
+is "Couldn't identify game" and the run shows the launcher (and my first
+comparison of pack against full game compared nothing).
 
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
@@ -266,3 +356,9 @@ for and the heap calls each frame.
 - An engine plugin linked with `--just-symbols` takes the app's copy of every template or inline function that the app also holds, whatever flags the plugin was built with: `Math::Vector3d::normalize()` came from the app's `matrix3.cpp` with a call to the double `sqrt`. List them with `nm` on the plugin's ELF (addresses below the plugin area) and give those app files the same flags. Source: NOTES.md build 7. Badge: yes. Belongs: port-game, plugins.
 - Handing only the present (compare, rasterise, copy) to the second core gave 6 % on a TinyGL game, because the engine's next TinyGL call has to wait for it and half of the frame is the front end. Measure "job time" and "time waited for the job" before building more on it. Source: NOTES.md "Second badge test". Badge: yes. Belongs: port-game, speed.
 - A scripted jump into a set can leave the game free to walk out of it: log the name of the set in every line of a timed run. Source: the same. Badge: yes.
+
+- A number from a scripted key press needs a look at what the key does in that game first: "LEFT held" was a walk into a wall, and degrees a second meant nothing. Log position and direction each frame and read the raw series before the sum. Source: NOTES.md round 6. Badge: yes.
+- Test a "does it depend on the frame rate" question on the PC with the frame time forced (33 to 250 ms), not on the badge. Source: the same. Badge: no.
+- Check that sound effects and speech are really heard, by the length of a played line, not by "the mixer is busy": music hid that every WAV ended after 26 bytes. Source: the same. Badge: yes (the owner heard music only).
+- A scripted jump at a fixed time after start can land inside the game's own start sequence on the badge, where loading takes longer: wait for a state (the start set, the player's actor), not for seconds. Source: build 8 against build 10. Badge: yes.
+- badgelink has no delete: a marker file that changes the app's behaviour must be one the app can disarm itself (a first byte it rewrites). Source: `timed.txt`. Badge: no.
