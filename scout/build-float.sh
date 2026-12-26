@@ -23,4 +23,14 @@ for o in $(find engines/grim graphics/tinygl math -name '*.o' | grep -v '/detect
   fi
   objs="$objs float/obj/$f.o"
 done
-sh -c "$(sed "s| -o scummvm\$| -o scummvm-float hook.o -Wl,--wrap=SDL_PollEvent,--wrap=SDL_GetTicks,--wrap=SDL_Delay,--wrap=SDL_OpenAudio,--wrap=SDL_PauseAudio,--wrap=SDL_AddTimer,--wrap=SDL_RemoveTimer,--wrap=srand,--wrap=rand|; s|engines/grim/libgrim.a|$objs engines/grim/libgrim.a|" link.cmd)"
+# OUT=scummvm-pack DETECT=<folder with grim/detection_tables.h>: the same binary with the port's
+# detection table (the entry for a cut-down pack, GRIMTEST.BIN) in place of upstream's.
+OUT=${OUT:-scummvm-float}
+DET=engines/grim/detection.o
+if [ -n "$DETECT" ]; then
+  cmd=$(sed -e "s| -o engines/grim/grim.o| -o float/detection-pack.o|" -e "s|$S/engines/grim/grim.cpp|$S/engines/grim/detection.cpp|" -e 's|-MMD -MF "[^"]*" -MQ "[^"]*" -MP||' cc.cmd)
+  # in front of upstream's own -I: the first "grim/detection_tables.h" found wins
+  sh -c "$(echo "$cmd" | sed "s|^g++ |g++ -I$DETECT |") -w -I$S/engines/grim"
+  DET=float/detection-pack.o
+fi
+sh -c "$(sed "s| -o scummvm\$| -o $OUT hook.o -Wl,--wrap=SDL_PollEvent,--wrap=SDL_GetTicks,--wrap=SDL_Delay,--wrap=SDL_OpenAudio,--wrap=SDL_PauseAudio,--wrap=SDL_AddTimer,--wrap=SDL_RemoveTimer,--wrap=srand,--wrap=rand|; s| engines/grim/detection.o | $DET |; s|engines/grim/libgrim.a|$objs engines/grim/libgrim.a|" link.cmd)"
