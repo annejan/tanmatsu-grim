@@ -31,6 +31,15 @@ uint32_t grim_port_internal_free(void);
 uint32_t grim_port_internal_largest(void);
 void     grim_port_log(const char* text);
 
+/// Allocations and frees since the start (CONFIG_HEAP_USE_HOOKS).
+extern volatile uint32_t grim_port_allocs;
+extern volatile uint32_t grim_port_frees;
+
+/// The kit's tick profiler on the calling task (the engine's, on core 0),
+/// with the plugin's code in its backtraces; stop writes /sd/grim/tprofile.bin.
+void grim_port_profile_start(void);
+void grim_port_profile_stop(void);
+
 #ifdef __cplusplus
 }
 #endif

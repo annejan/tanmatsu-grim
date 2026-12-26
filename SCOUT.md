@@ -8,6 +8,23 @@ measures the memory cuts in a 32-bit build: 24.2 MB against a limit of 25.2 MB,
 a go for memory on the PC, with conditions. The verdict below is the first
 round's.**
 
+**Round 4 ran on the badge (2026-12-26, `NOTES.md`, "First badge test").
+Two corrections to everything below:**
+
+- **The rate from PC instructions to P4 time was wrong for this engine:
+  12.2 ms for each million measured** (the casino: 21.07 M instructions, 256 ms
+  a turn of the main loop on one core, debug build), not the 5.6 central or
+  10 pessimistic that this file uses. PicoDrive measured 4.0 on the badge:
+  integer code with its data in internal RAM. This engine is float code with
+  double-precision calls in software (`sqrt` was 21% of the core), its data
+  in PSRAM, and it waits (11% idle). Every frame rate below is too high by a
+  factor of two.
+- **Memory is better than estimated:** 27.07 MB of PSRAM is free for the
+  engine (not 25.2), and the badge's heap used 19.15 MB where the 32-bit PC
+  build counted 22.24 MB.
+- The whole files for the card are 2.59 GB. The 1.3 GB "English only" figure
+  counts files inside the archives; the archives hold all languages.
+
 ## Verdict
 
 **No-go as a plugin of the port as it is. A go is possible only as a large

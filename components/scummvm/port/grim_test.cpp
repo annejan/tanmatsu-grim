@@ -44,7 +44,7 @@ const Phase kPhases[] = {
 
 int s_phase = -1;
 int64_t s_phaseStart, s_last;
-uint32 s_turns, s_worstUs, s_pictures, s_presentUs;
+uint32 s_turns, s_worstUs, s_pictures, s_presentUs, s_allocs;
 bool s_inHook;
 
 void key(bool down) {
@@ -63,6 +63,9 @@ void begin(int phase, int64_t now) {
     s_worstUs = 0;
     s_pictures = grim_port_pictures;
     s_presentUs = grim_port_present_us;
+    s_allocs = grim_port_allocs;
+    if (phase == 1)
+        grim_port_profile_start(); // keeps the last minute: the office is not in it
     const Phase &p = kPhases[phase];
     switch (p.act) {
     case kLua:
@@ -81,6 +84,7 @@ void begin(int phase, int64_t now) {
                  (unsigned)grim_port_psram_largest(), (unsigned)grim_port_internal_free(),
                  (unsigned)grim_port_internal_largest());
         grim_port_log(line);
+        grim_port_profile_stop();
         Common::Event e;
         e.type = Common::EVENT_QUIT;
         g_system->getEventManager()->pushEvent(e);
@@ -121,13 +125,14 @@ void hook() {
     if (ms >= p.ms) {
         const uint32 pictures = grim_port_pictures - s_pictures;
         const uint32 presentUs = grim_port_present_us - s_presentUs;
-        char line[240];
+        char line[280];
         snprintf(line, sizeof(line),
                  "GRIMTEST %s: %u turns in %u ms = %u.%02u a second, worst %u ms, %u pictures, present %u us each, "
-                 "psram free %u lowest %u",
+                 "%u allocations a turn, psram free %u lowest %u",
                  p.name, (unsigned)s_turns, (unsigned)ms, (unsigned)(s_turns * 1000 / ms),
                  (unsigned)(s_turns * 100000ull / ms % 100), (unsigned)(s_worstUs / 1000), (unsigned)pictures,
-                 (unsigned)(pictures ? presentUs / pictures : 0), (unsigned)grim_port_psram_free(),
+                 (unsigned)(pictures ? presentUs / pictures : 0),
+                 (unsigned)((grim_port_allocs - s_allocs) / (s_turns ? s_turns : 1)), (unsigned)grim_port_psram_free(),
                  (unsigned)grim_port_psram_lowest());
         grim_port_log(line);
         begin(s_phase + 1, grim_port_us());

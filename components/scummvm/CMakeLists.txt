@@ -48,7 +48,7 @@ set(port_srcs
 )
 
 set(requires badge-bsp badge_hid bootloader_support esp_driver_gptimer esp_driver_ppa esp_hw_support esp_lcd esp_mm esp_pm esp_timer
-    esp_app_format espressif__freetype freertos hal pax-gfx)
+    esp_app_format espressif__freetype freertos hal pax-gfx tpk_profiler)
 
 if(CMAKE_BUILD_EARLY_EXPANSION)
     # The first pass only collects the requirements.
