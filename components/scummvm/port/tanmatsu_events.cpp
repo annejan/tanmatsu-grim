@@ -193,6 +193,20 @@ void TanmatsuEvents::pumpKeyboard() {
                 if (in.args_action.type == BSP_INPUT_ACTION_TYPE_AUDIO_JACK) {
                     audio_set_headphones(in.args_action.state);
                 }
+                if (in.args_action.type == BSP_INPUT_ACTION_TYPE_POWER_BUTTON && in.args_action.state) {
+                    // Grim Fandango: the first press asks, the second within
+                    // five seconds leaves (port/grim_test.cpp). Should the
+                    // engine not come to its end, the app leaves without it.
+                    static uint32 asked;
+                    const uint32  now = g_system->getMillis();
+                    if (asked != 0 && now - asked < 5000) {
+                        grim_port_leave_soon();
+                    }
+                    asked = now ? now : 1;
+                    if (grim_port_key_hook != nullptr) {
+                        grim_port_key_hook(9);
+                    }
+                }
                 break;
             default:
                 break;

@@ -25,9 +25,15 @@ void scoutAsyncSet(int on);
 extern uint32 g_scoutJobUs, g_scoutJoinUs;
 }
 
+namespace Grim {
+extern const char *g_scoutNotice;
+}
+
 namespace {
 
-enum Act { kNone, kLua, kLeftDown, kLeftUp, kAsyncOn, kAsyncOff, kQuit };
+void portKey(int key);
+
+enum Act { kNone, kLua, kLeftDown, kLeftUp, kAsyncOn, kAsyncOff, kSave, kLoad, kLeave, kQuit };
 
 struct Phase {
     const char *name;
@@ -50,6 +56,12 @@ const Phase kPhases[] = {
     {"walk_dd_2t", 6000, kLeftDown, nullptr},
     {"idle_dd", 6000, kAsyncOff, nullptr},
     {"walk_dd", 6000, kLeftDown, nullptr},
+    // The player's own keys: the worst turn of each phase is the time of the save and of the load.
+    {"f2_save", 5000, kSave, nullptr},
+    {"f3_load", 10000, kLoad, nullptr},
+    // The power button twice. The app is back in the launcher before this phase ends;
+    // "end" is reached only when that did not work.
+    {"leave", 6000, kLeave, nullptr},
     {"end", 0, kQuit, nullptr},
 };
 
@@ -124,14 +136,28 @@ void begin(int phase, int64_t now) {
         s_walk = false;
         TinyGL::scoutAsyncSet(p.act == kAsyncOn ? 1 : 0);
         break;
+    case kSave:
+        s_walk = false;
+        walkStep(now);
+        portKey(2);
+        break;
+    case kLoad:
+        portKey(3);
+        break;
+    case kLeave:
     case kQuit: {
         char line[200];
-        snprintf(line, sizeof(line), "GRIMTEST end: psram free %u lowest %u largest %u, internal free %u largest %u",
-                 (unsigned)grim_port_psram_free(), (unsigned)grim_port_psram_lowest(),
-                 (unsigned)grim_port_psram_largest(), (unsigned)grim_port_internal_free(),
-                 (unsigned)grim_port_internal_largest());
+        snprintf(line, sizeof(line), "GRIMTEST %s: psram free %u lowest %u largest %u, internal free %u largest %u",
+                 p.act == kLeave ? "memory" : "end", (unsigned)grim_port_psram_free(),
+                 (unsigned)grim_port_psram_lowest(), (unsigned)grim_port_psram_largest(),
+                 (unsigned)grim_port_internal_free(), (unsigned)grim_port_internal_largest());
         grim_port_log(line);
-        grim_port_profile_stop();
+        if (p.act == kLeave) {
+            grim_port_profile_stop();
+            portKey(9);
+            portKey(9);
+            break;
+        }
         Common::Event e;
         e.type = Common::EVENT_QUIT;
         g_system->getEventManager()->pushEvent(e);
@@ -141,6 +167,8 @@ void begin(int phase, int64_t now) {
         break;
     }
 }
+
+bool s_timed = false;
 
 void hook() {
     if (s_inHook || Grim::g_grim == nullptr)
@@ -216,18 +244,56 @@ void hook() {
     s_inHook = false;
 }
 
-// F2 and F3 on the badge: one save game, written and read by the engine
-// itself at the end of its frame.
+// A line over the picture for a moment (the engine draws it, patches/classic-path.patch).
+uint32 s_noticeUntil = 0;
+uint32 s_leaveUntil  = 0;
+void notice(const char *text, uint32 ms) {
+    Grim::g_scoutNotice = text;
+    s_noticeUntil       = g_system->getMillis() + ms;
+}
+
+// Once per turn of the engine's main loop.
+void turn() {
+    if (Grim::g_scoutNotice != nullptr && (int32)(g_system->getMillis() - s_noticeUntil) >= 0) {
+        Grim::g_scoutNotice = nullptr;
+        s_leaveUntil        = 0;
+    }
+    if (s_timed)
+        hook();
+}
+
+// The port's own keys. F2 and F3: one save game, written and read by the
+// engine itself at the end of its frame. 9, the power button: asks, and
+// leaves at the second press within five seconds.
 void portKey(int key) {
     if (Grim::g_grim == nullptr)
         return;
-    if (key == 2) {
+    bool film = Grim::g_grim->getMode() == Grim::GrimEngine::SmushMode;
+    if (key == 9) {
+        if (s_leaveUntil != 0 && (int32)(g_system->getMillis() - s_leaveUntil) < 0) {
+            grim_port_log("leave: second press");
+            Grim::g_grim->quitGame();
+            return;
+        }
+        s_leaveUntil = g_system->getMillis() + 5000;
+        notice("Leave? Power button again", 5000);
+    } else if (key == 2) {
+        if (film) {
+            notice("No saving during a film", 2500); // Esc skips it
+            return;
+        }
         grim_port_log("save: grim01.gsv");
         Grim::g_grim->saveGame("grim01.gsv");
+        notice("Saved (F3 loads it)", 2500);
     } else if (key == 3) {
+        if (film) {
+            notice("No loading during a film", 2500);
+            return;
+        }
         Common::InSaveFile *f = g_system->getSavefileManager()->openForLoading("grim01.gsv");
         if (f == nullptr) {
             grim_port_log("load: no grim01.gsv yet");
+            notice("No save yet (F2 saves)", 2500);
             return;
         }
         delete f;
@@ -238,9 +304,9 @@ void portKey(int key) {
 
 struct Install {
     Install() {
-        if (getenv("GRIM_TEST") != nullptr)
-            grim_port_loop_hook = hook;
-        grim_port_key_hook = portKey;
+        s_timed             = getenv("GRIM_TEST") != nullptr;
+        grim_port_loop_hook = turn;
+        grim_port_key_hook  = portKey;
     }
 } s_install;
 

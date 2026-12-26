@@ -4,6 +4,8 @@
 // See grim_port.h.
 
 #include "grim_port.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -99,4 +101,103 @@ void grim_port_worker_begin(void) {
 // pthread_self() asserts in a task that is not a pthread (the engine's).
 void *grim_port_thread(void) {
     return xTaskGetCurrentTaskHandle();
+}
+
+// ---- films --------------------------------------------------------------------------------
+#include "bsp/device.h"
+#include "driver/jpeg_decode.h"
+
+static jpeg_decoder_handle_t s_jpeg;
+static uint8_t*              s_jpeg_out;
+static size_t                s_jpeg_room;
+static uint32_t              s_jpeg_count, s_jpeg_us, s_jpeg_worst, s_jpeg_failed;
+
+// The decoder wants a little DMA-capable internal memory, which is nearly
+// gone once the game runs (43 KB free): opened before ScummVM starts
+// (tanmatsu-kingdoms found the same).
+void grim_port_jpeg_open(void) {
+    const jpeg_decode_engine_cfg_t cfg = {.timeout_ms = 200};
+    if (s_jpeg == NULL && jpeg_new_decoder_engine(&cfg, &s_jpeg) != ESP_OK) {
+        ESP_LOGW(TAG, "No JPEG decoder: films will not play");
+        s_jpeg = NULL;
+    }
+}
+
+const uint16_t* grim_port_jpeg(const uint8_t* jpg, unsigned size, int* w, int* h) {
+    if (s_jpeg == NULL) {
+        return NULL;
+    }
+    const int64_t              start = esp_timer_get_time();
+    jpeg_decode_picture_info_t info;
+    // The decoder pads its output to whole blocks of 16x16 (4:2:0): a film
+    // with another size or sampling would come out with another stride.
+    if (jpeg_decoder_get_info(jpg, size, &info) != ESP_OK || ((info.width | info.height) & 15) != 0 ||
+        info.sample_method != JPEG_DOWN_SAMPLING_YUV420 || info.width > 640 || info.height > 480) {
+        s_jpeg_failed++;
+        return NULL;
+    }
+    const size_t need = (size_t)info.width * info.height * 2;
+    if (need > s_jpeg_room) {
+        free(s_jpeg_out);
+        const jpeg_decode_memory_alloc_cfg_t use = {.buffer_direction = JPEG_DEC_ALLOC_OUTPUT_BUFFER};
+        s_jpeg_out                               = jpeg_alloc_decoder_mem(need, &use, &s_jpeg_room);
+        if (s_jpeg_out == NULL) {
+            s_jpeg_room = 0;
+            return NULL;
+        }
+    }
+    // BGR is the order that gives little-endian RGB565, as the panel and
+    // ScummVM's screen have it.
+    const jpeg_decode_cfg_t how = {
+        .output_format = JPEG_DECODE_OUT_FORMAT_RGB565,
+        .rgb_order     = JPEG_DEC_RGB_ELEMENT_ORDER_BGR,
+        .conv_std      = JPEG_YUV_RGB_CONV_STD_BT601,
+    };
+    uint32_t made = 0;
+    if (jpeg_decoder_process(s_jpeg, &how, jpg, size, s_jpeg_out, s_jpeg_room, &made) != ESP_OK) {
+        s_jpeg_failed++;
+        return NULL;
+    }
+    const uint32_t took = (uint32_t)(esp_timer_get_time() - start);
+    s_jpeg_count++;
+    s_jpeg_us += took;
+    if (took > s_jpeg_worst) {
+        s_jpeg_worst = took;
+    }
+    *w = (int)info.width;
+    *h = (int)info.height;
+    return (const uint16_t*)s_jpeg_out;
+}
+
+// The end of a film: its buffer goes back, and the log gets what it cost.
+void grim_port_jpeg_close(void) {
+    free(s_jpeg_out);
+    s_jpeg_out  = NULL;
+    s_jpeg_room = 0;
+    if (s_jpeg_count != 0 || s_jpeg_failed != 0) {
+        char line[160];
+        snprintf(line, sizeof(line), "film: %u pictures, %u us each, worst %u us, %u not decoded", (unsigned)s_jpeg_count,
+                 (unsigned)(s_jpeg_count ? s_jpeg_us / s_jpeg_count : 0), (unsigned)s_jpeg_worst, (unsigned)s_jpeg_failed);
+        grim_port_log(line);
+    }
+    s_jpeg_count = s_jpeg_us = s_jpeg_worst = s_jpeg_failed = 0;
+}
+
+// ---- leaving ------------------------------------------------------------------------------
+static void leave_task(void* arg) {
+    vTaskDelay(pdMS_TO_TICKS(4000));
+    ESP_LOGW(TAG, "The engine did not end after the power button: leaving without it");
+#ifndef SCUMMVM_RELEASE
+    sdlog_stop();
+#endif
+    bsp_device_restart_to_launcher();
+    vTaskDelete(NULL);
+}
+
+void grim_port_leave_soon(void) {
+    static bool started;
+    if (!started) {
+        started = true;
+        xTaskCreate(leave_task, "leave", 4096, NULL, 5, NULL);
+    }
 }

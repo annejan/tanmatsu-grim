@@ -18,7 +18,7 @@ extern "C" {
 /// main loop. The plugin sets it (port/grim_test.cpp).
 extern void (*grim_port_loop_hook)(void);
 // The port's own keys, set by the engine plugin: 2 = F2 (save), 3 = F3
-// (load). The Remastered edition's own menu needs its overlay pictures,
+// (load), 9 = the power button (leave). The Remastered edition's own menu needs its overlay pictures,
 // which this build leaves out.
 extern void (*grim_port_key_hook)(int key);
 
@@ -43,6 +43,18 @@ extern volatile uint32_t grim_port_frees;
 /// with the plugin's code in its backtraces; stop writes /sd/grim/tprofile.bin.
 void grim_port_profile_start(void);
 void grim_port_profile_stop(void);
+
+/// Films (the FilmDecoder of patches/classic-path.patch): one JPEG picture to
+/// RGB565 with the P4's hardware decoder. The picture is valid until the next
+/// call. Baseline JPEG, 4:2:0, width and height multiples of 16, up to 640x480.
+/// grim_port_jpeg_open() once at the start of the app, while there is DMA memory.
+void            grim_port_jpeg_open(void);
+const uint16_t* grim_port_jpeg(const uint8_t* jpg, unsigned size, int* w, int* h);
+void            grim_port_jpeg_close(void);
+
+/// The power button's second press: back to the launcher in four seconds,
+/// whatever the engine does.
+void grim_port_leave_soon(void);
 
 void grim_port_worker_begin(void);
 void *grim_port_thread(void);

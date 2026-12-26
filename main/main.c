@@ -16,6 +16,7 @@
 #include "bsp/display.h"
 #include "bsp/input.h"
 #include "bsp/power.h"
+#include "grim_port.h"
 #include "bsp/storage.h"
 #include "crashlog.h"
 #include "esp_heap_caps.h"
@@ -248,7 +249,15 @@ void app_main(void) {
     }
 #endif
 
-    show_screen("Starting...", "Purple diamond: menu, with Quit");
+    show_screen("Starting...\n\n"
+                "Arrows      walk (Shift: run)\n"
+                "Enter       use, talk          E  look\n"
+                "P           pick up, put away  I  inventory\n"
+                "Esc         skip a film        .  skip a line\n\n"
+                "F2          save               F3 load that save\n"
+                "Power button  leave: it asks, press it again",
+                "The game has no menu here: F2, F3 and the power button are the port's own");
+    grim_port_jpeg_open();
     if (int_res != ESP_OK) {
         ESP_LOGW(TAG, "No internal storage at /int: %s", esp_err_to_name(int_res));
     }

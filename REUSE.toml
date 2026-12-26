@@ -70,3 +70,11 @@ path = "components/scummvm/scummvm/engines/glk/agt/os_glk.cpp"
 precedence = "override"
 SPDX-FileCopyrightText = "The ScummVM Team"
 SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# stb_image, for the PC test harness only (scout/hook.cpp decodes the films'
+# JPEG pictures with it; the badge uses its hardware decoder). Not in the app.
+[[annotations]]
+path = "scout/stb_image.h"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 Sean Barrett"
+SPDX-License-Identifier = "MIT OR Unlicense"

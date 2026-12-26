@@ -95,7 +95,9 @@ again on demand. Not built.
 ## Second badge test (build 8, 2026-12-26 14:31)
 
 `out/build8/log.txt`, `out/build8/tprofile.bin` (not in git). Engine on
-core 0; "2t" phases have the present worker on core 1.
+core 0; "2t" phases have the present worker on core 1. The phases
+named turn_* are walking phases (LEFT held: Manny walks towards the left
+of the picture, into a wall); "turning" below means that phase.
 
 | Phase | Set | Turns a second | Worst turn | Present job a turn | Engine waited for it | Heap calls a turn |
 |---|---|---|---|---|---|---|
@@ -141,12 +143,14 @@ core 0; "2t" phases have the present worker on core 1.
   the compare of draw calls with the last frame about 8 %
   (`presentBufferDirtyRects`, `operator==`, `memcmp`), the rest of the
   front end 2 to 4 % a function.
-- Game time against a slow picture: not confirmed. The code takes the
-  clock (frame time in ms to scripts, walking and talk, no cap), but the
-  degrees Manny turned with the key held differ: 272 a second at the
-  docks on one thread (5.40 turns a second), 311 with the worker (5.74),
-  324 in `mo.set` (12.31), 509 there with the worker (14.02). So turning
-  is not a fixed angle a second; whether walking is, was not measured.
+- Game time against a slow picture: holds (corrected in round 7; the
+  measurement is in "Round 6 on the PC"). This note first said that
+  turning is not a fixed angle a second, from 272 to 509 degrees a second
+  in these phases. That number measured nothing: the arrow keys walk
+  Manny towards a side of the picture, and with LEFT held he walked into
+  a wall and flapped there. On the PC a steady turn is 350.0 degrees a
+  second and a walk 0.400 units a second at a frame time of 33 ms and of
+  80 ms alike. Not measured on the badge yet.
   Speech: the test pack holds no spoken line. Music and effects played;
   the mixer's worst turn was 3.6 ms.
 - First check by a person (the owner, watching this run of build 8 at

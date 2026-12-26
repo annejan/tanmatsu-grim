@@ -11,6 +11,7 @@
 //   "<frame> lua <code>", "<frame> mark <name>", "<frame> quit",
 //   "<frame> shot <file.ppm>", "<frame> cgon", "<frame> cgdump"
 //   (callgrind --zero-before=grim_scout_cgon --dump-before=grim_scout_cgdump).
+// - "<frame> notice <text>", "<frame> leave": the port's line over the picture and its way out.
 // - A log (GRIM_LOG): one line per frame with the instructions the main
 //   thread ran in user space (perf_event_open), every tenth frame the bytes
 //   of heap in use (mallinfo2), and the marks.
@@ -27,6 +28,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+namespace Grim { extern const char *g_scoutNotice; }
 
 #include "common/scummsys.h"
 #include "common/str.h"
@@ -279,6 +281,11 @@ void advanceClock(unsigned ms) {
 				g_audioOwed -= (long long)g_audioChunk * 1000;
 				g_audioBuf.resize(g_audioChunk * g_audioBytesPerFrame);
 				g_audioCb(g_audioUser, g_audioBuf.data(), (int)g_audioBuf.size());
+				{ // GRIM_AUDIODUMP=<file>: the mixed sound, raw, as the mixer made it
+					static FILE *dump = getenv("GRIM_AUDIODUMP") ? fopen(getenv("GRIM_AUDIODUMP"), "wb") : nullptr;
+					if (dump)
+						fwrite(g_audioBuf.data(), 1, g_audioBuf.size(), dump);
+				}
 				g_audioCalls++;
 			}
 		}
@@ -430,6 +437,14 @@ void endOfFrame() {
 		} else if (l.cmd == "load") {
 			// load <file>: the engine restores that save game
 			Grim::g_grim->loadGame(l.arg.c_str());
+		} else if (l.cmd == "notice") {
+			// notice <text>: the port's line over the picture (no text: take it away)
+			static std::string text;
+			text = l.arg;
+			Grim::g_scoutNotice = text.empty() ? nullptr : text.c_str();
+		} else if (l.cmd == "leave") {
+			// leave: what the badge's power button does at its second press
+			Grim::g_grim->quitGame();
 		} else if (l.cmd == "quit") {
 			SDL_Event e;
 			memset(&e, 0, sizeof(e));
@@ -495,4 +510,39 @@ extern "C" SDL_TimerID __wrap_SDL_AddTimer(Uint32, SDL_TimerCallback cb, void *p
 extern "C" SDL_bool __wrap_SDL_RemoveTimer(SDL_TimerID) {
 	g_timerCb = nullptr;
 	return SDL_TRUE;
+}
+
+// ---- films: the port's JPEG decoder on the PC (on the badge it is the P4's hardware decoder,
+// components/scummvm/port/grim_port.c). stb_image, baseline JPEG only, to RGB565.
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#define STBI_NO_LINEAR
+#define STBI_NO_HDR
+#include "stb_image.h"
+static unsigned short *s_jpegOut;
+static int s_jpegRoom;
+unsigned long long grim_scout_jpegs, grim_scout_jpeg_bytes;
+extern "C" const unsigned short *grim_port_jpeg(const unsigned char *jpg, unsigned size, int *w, int *h) {
+	int n = 0;
+	unsigned char *rgb = stbi_load_from_memory(jpg, (int)size, w, h, &n, 3);
+	if (!rgb)
+		return nullptr;
+	if (*w * *h > s_jpegRoom) {
+		s_jpegRoom = *w * *h;
+		s_jpegOut = (unsigned short *)realloc(s_jpegOut, s_jpegRoom * 2);
+	}
+	for (int i = 0; i < *w * *h; i++)
+		s_jpegOut[i] = (unsigned short)(((rgb[i * 3] >> 3) << 11) | ((rgb[i * 3 + 1] >> 2) << 5) | (rgb[i * 3 + 2] >> 3));
+	stbi_image_free(rgb);
+	grim_scout_jpegs++;
+	grim_scout_jpeg_bytes += size;
+	return s_jpegOut;
+}
+extern "C" void grim_port_jpeg_close(void) {
+	free(s_jpegOut);
+	s_jpegOut = nullptr;
+	s_jpegRoom = 0;
+	if (getenv("GRIM_LOG") || getenv("GRIM_FILMLOG"))
+		fprintf(stderr, "film: %llu pictures, %llu bytes of JPEG\n", grim_scout_jpegs, grim_scout_jpeg_bytes);
 }
