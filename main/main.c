@@ -80,8 +80,23 @@ static void show_screen(const char* message, const char* footer) {
 
 // Shows a message on the panel until a key is pressed, then returns to the
 // launcher.
+static bool file_exists(const char* path);
+
 static void fatal_message(const char* message) {
     ESP_LOGE(TAG, "%s", message);
+    // A card with the pack for a first test play holds the start of the
+    // game only. A player who walks past it gets the engine's "could not
+    // find" error: say what it means.
+    static char past_pack[400];
+    if (getenv("GRIM_TEST") == NULL && file_exists(SCUMMVM_DIR "/GRIMTEST.BIN") &&
+        (strstr(message, "ould not find") != NULL || strstr(message, "ot found") != NULL ||
+         strstr(message, "an't find") != NULL || strstr(message, "annot open") != NULL)) {
+        snprintf(past_pack, sizeof(past_pack),
+                 "This is as far as the test pack goes.\n\nThe card holds the start of the game only,\n"
+                 "and the game asked for more:\n%.160s\n\nYour save game (F2) is kept.",
+                 message);
+        message = past_pack;
+    }
     show_screen(message, "Press any key to return to the launcher");
     if (getenv("GRIM_TEST") != NULL) {
         // A timed run: nobody is there to press a key.

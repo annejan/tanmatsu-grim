@@ -11,6 +11,7 @@
 
 #include "common/events.h"
 #include "common/system.h"
+#include "common/savefile.h"
 #include "engines/grim/grim.h"
 #include "engines/grim/actor.h"
 #include "engines/grim/set.h"
@@ -171,10 +172,31 @@ void hook() {
     s_inHook = false;
 }
 
+// F2 and F3 on the badge: one save game, written and read by the engine
+// itself at the end of its frame.
+void portKey(int key) {
+    if (Grim::g_grim == nullptr)
+        return;
+    if (key == 2) {
+        grim_port_log("save: grim01.gsv");
+        Grim::g_grim->saveGame("grim01.gsv");
+    } else if (key == 3) {
+        Common::InSaveFile *f = g_system->getSavefileManager()->openForLoading("grim01.gsv");
+        if (f == nullptr) {
+            grim_port_log("load: no grim01.gsv yet");
+            return;
+        }
+        delete f;
+        grim_port_log("load: grim01.gsv");
+        Grim::g_grim->loadGame("grim01.gsv");
+    }
+}
+
 struct Install {
     Install() {
         if (getenv("GRIM_TEST") != nullptr)
             grim_port_loop_hook = hook;
+        grim_port_key_hook = portKey;
     }
 } s_install;
 

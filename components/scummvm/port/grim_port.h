@@ -17,6 +17,10 @@ extern "C" {
 /// Called when the engine has read all waiting events: once per turn of its
 /// main loop. The plugin sets it (port/grim_test.cpp).
 extern void (*grim_port_loop_hook)(void);
+// The port's own keys, set by the engine plugin: 2 = F2 (save), 3 = F3
+// (load). The Remastered edition's own menu needs its overlay pictures,
+// which this build leaves out.
+extern void (*grim_port_key_hook)(int key);
 
 /// Pictures shown, and the time updateScreen() took for them, in microseconds.
 extern volatile uint32_t grim_port_pictures;

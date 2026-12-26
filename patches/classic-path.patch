@@ -906,6 +906,20 @@ diff -ru -x obj patched.orig/engines/grim/localize.cpp patched/engines/grim/loca
  	Common::String key(str + 1, slash2 - str - 1);
  	Common::StringMap::iterator it = _entries.find(key);
  	if (it != _entries.end()) {
+diff -ru -x obj patched.orig/engines/grim/movie/codecs/smush_decoder.cpp patched/engines/grim/movie/codecs/smush_decoder.cpp
+--- patched.orig/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-26 14:52:39.382033397 +0100
++++ patched/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-26 14:52:39.348922221 +0100
+@@ -244,6 +244,10 @@
+ 	} while (pos < size);
+ 	delete[] f_header;
+ 
++	if (freq == 0) { // scout: a silent movie
++		freq = 22050;
++		channels = 1;
++	}
+ 	_audioTrack = new SmushAudioTrack(getSoundType(), true, freq, channels);
+ 	addTrack(_audioTrack);
+ 	return true;
 diff -ru -x obj patched.orig/engines/grim/movie/movie.cpp patched/engines/grim/movie/movie.cpp
 --- patched.orig/engines/grim/movie/movie.cpp	2026-12-26 04:06:29.167077421 +0100
 +++ patched/engines/grim/movie/movie.cpp	2026-12-26 04:48:04.634650535 +0100

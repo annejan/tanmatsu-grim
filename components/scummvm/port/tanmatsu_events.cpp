@@ -145,6 +145,18 @@ void TanmatsuEvents::pumpKeyboard() {
                     }
                     break;
                 }
+                if (code == BSP_INPUT_SCANCODE_F2 || code == BSP_INPUT_SCANCODE_F3) {
+                    // Grim Fandango: save and load, without the game's menu
+                    if (!released && grim_port_key_hook != nullptr) {
+                        grim_port_key_hook(code == BSP_INPUT_SCANCODE_F2 ? 2 : 3);
+                    }
+                    break;
+                }
+                if (code == BSP_INPUT_SCANCODE_LEFTSHIFT || code == BSP_INPUT_SCANCODE_RIGHTSHIFT) {
+                    // Shift is the game's run key: it wants the key itself, not only the modifier
+                    queueKey(released ? Common::EVENT_KEYUP : Common::EVENT_KEYDOWN, Common::KEYCODE_LSHIFT, 0);
+                    break;
+                }
                 for (const ScancodeKey& key : kScancodeKeys) {
                     if (key.scancode == code) {
                         queueKey(released ? Common::EVENT_KEYUP : Common::EVENT_KEYDOWN, key.key, key.ascii);
@@ -193,6 +205,24 @@ void TanmatsuEvents::pumpKeyboard() {
 // events. Speeds are in game pixels per millisecond: a tap moves one
 // pixel, a held key crosses a 320-pixel picture in about 1.5 s.
 void TanmatsuEvents::pumpPointerKeys() {
+    // Grim Fandango has no pointer: the arrows are its walking keys, as
+    // key events when a key goes down or up.
+    {
+        static const bsp_input_navigation_key_t nav[4] = {BSP_INPUT_NAVIGATION_KEY_UP, BSP_INPUT_NAVIGATION_KEY_DOWN,
+                                                          BSP_INPUT_NAVIGATION_KEY_LEFT, BSP_INPUT_NAVIGATION_KEY_RIGHT};
+        static const Common::KeyCode code[4] = {Common::KEYCODE_UP, Common::KEYCODE_DOWN, Common::KEYCODE_LEFT,
+                                                Common::KEYCODE_RIGHT};
+        static bool held[4];
+        for (int i = 0; i < 4; i++) {
+            bool now_held = false;
+            bsp_input_read_navigation_key(nav[i], &now_held);
+            if (now_held != held[i]) {
+                held[i] = now_held;
+                queueKey(now_held ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, code[i], 0);
+            }
+        }
+        return;
+    }
     const uint32 now = now_ms();
     uint32       dt  = now - _lastPump;
     _lastPump        = now;
