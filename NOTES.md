@@ -61,6 +61,22 @@ port's own record, from round 4 (2026-12-26, about 11:40) on.
 - No esptool, no `make flash`, no `idf.py flash`.
 - Builds on two cores: `taskset -c 10,11 make build DEVICE=tanmatsu`.
 
+## What grows from set to set (PC, round 4)
+
+The casino's steady heap was 0.53 MB higher at a second visit 17 sets later
+(round 3). Two dumps of the live heap by call stack (`GRIM_HEAPDUMP=1`,
+script command `heapdump`, `scout/heapdiff.py`; `results/growth-round4.txt`,
+64-bit build, +0.68 MB there):
+
+- 0.35 MB keyframe animations: 6569 to 7219 nodes. Every set brings its own
+  animations for Manny and its actors, and the costumes that hold them stay.
+- 0.26 MB Lua: tables and the states of scripts that run on.
+- 0.14 MB the rest: 12 more actors, a model, sound of a track that fades.
+
+None of it is a leak of the port's cuts: the game keeps what it loaded. A
+cure would be keyframe data that is dropped when no chore plays it and read
+again on demand. Not built.
+
 ## Builds
 
 | Build | What changed | Result |
@@ -68,6 +84,9 @@ port's own record, from round 4 (2026-12-26, about 11:40) on.
 | 1 | The sibling's scaffold with the grim engine as the only plugin, TinyGL, the patch, the timed run | see below |
 
 ## Lessons for the skill
+
+- To find what grows in a long run on the PC: keep every live block with its call stack (`backtrace()`, 8 addresses) in the malloc wrapper, dump the live bytes per stack at the same place in the game twice, and subtract. One 73 s run named the three causes that a peak figure could not. Source: scout/hook.cpp (hdAdd, hdDump), scout/heapdiff.py. Badge: no. Belongs: diagnostics.md, "Test on the host first".
+- TinyGL's triangle rasteriser is 1.86 MB of RV32 code at -O2 (every option is a template argument): in the app it made a 4.47 MB binary, over the 3200K limit. In the plugin the app is 2.25 MB (35 pages) and the plugin 3.24 MB. Source: components/scummvm/CMakeLists.txt (tinygl_srcs), build.log of c85ded4. Badge: no. Belongs: scaffold/size-and-make.md.
 
 - A test pack for a game with archive files: log every file the engine opens on the PC, and every file it only asks for by name (an existence check loads nothing, but a missing set picture later crashed the PC build), then write the archives again with only those files. 41 MB instead of 1.3 GB, and the PC build can run on the pack before the badge does. Source: tools/testpack.py, scout/apply-cuts7.py. Badge: no. Belongs: storage-memory.md.
 - Two workers under one parent session share one MCP claim: `badge_status` shows the other worker's claim as "(yours)". The claim does not keep them apart; messages must. Source: badge_status on 2026-12-26 12:10. Badge: yes. Belongs: shared-badge.md.

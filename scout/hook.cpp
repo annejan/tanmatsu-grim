@@ -77,9 +77,83 @@ static inline bool fromSdl(void *ra) {
 	return false;
 }
 static size_t g_sdlCur, g_enginePeak;
+// GRIM_HEAPDUMP=1: every live block with the call stack that made it (6 return addresses), so
+// that the script command "heapdump <file>" can list the live bytes per call stack. Two dumps
+// at the same place in the game, some sets apart, show what grows.
+#include <execinfo.h>
+#define HD_SLOTS (1u << 22)
+#define HD_STACKS (1u << 16)
+#define HD_DEPTH 8
+struct HdBlock { void *p; uint32 size; uint32 stack; };
+struct HdStack { void *ra[HD_DEPTH]; uint32 used; };
+static HdBlock *g_hdBlocks;
+static HdStack *g_hdStacks;
+static int g_hd = -1;
+static __thread int g_hdBusy;
+static volatile int g_hdLock;
+static void hdInit() {
+	g_hd = 0;
+	if (!getenv("GRIM_HEAPDUMP")) return;
+	g_hdBusy++;
+	g_hdBlocks = (HdBlock *)__libc_calloc(HD_SLOTS, sizeof(HdBlock));
+	g_hdStacks = (HdStack *)__libc_calloc(HD_STACKS, sizeof(HdStack));
+	void *warm[4]; backtrace(warm, 4); // loads libgcc now, not inside a malloc
+	g_hdBusy--;
+	g_hd = 1;
+}
+static void hdAdd(void *p, size_t n) {
+	if (g_hd < 0) hdInit();
+	if (g_hd != 1 || g_hdBusy) return;
+	g_hdBusy++;
+	void *bt[HD_DEPTH + 3] = {};
+	backtrace(bt, HD_DEPTH + 3);
+	uintptr_t h = 0;
+	for (int i = 1; i < HD_DEPTH + 1; i++) h = h * 1000003u ^ (uintptr_t)bt[i];
+	while (__sync_lock_test_and_set(&g_hdLock, 1)) {}
+	uint32 si = (uint32)(h ^ (h >> 16)) % HD_STACKS;
+	for (;; si = (si + 1) % HD_STACKS) {
+		if (!g_hdStacks[si].used) { memcpy(g_hdStacks[si].ra, bt + 1, sizeof(g_hdStacks[si].ra)); g_hdStacks[si].used = 1; break; }
+		if (!memcmp(g_hdStacks[si].ra, bt + 1, sizeof(g_hdStacks[si].ra))) break;
+	}
+	uint32 bi = (uint32)(((uintptr_t)p >> 4) * 2654435761u) % HD_SLOTS;
+	while (g_hdBlocks[bi].p && g_hdBlocks[bi].p != (void *)1) bi = (bi + 1) % HD_SLOTS;
+	g_hdBlocks[bi].p = p; g_hdBlocks[bi].size = (uint32)n; g_hdBlocks[bi].stack = si;
+	__sync_lock_release(&g_hdLock);
+	g_hdBusy--;
+}
+static void hdSub(void *p) {
+	if (g_hd != 1 || g_hdBusy) return;
+	while (__sync_lock_test_and_set(&g_hdLock, 1)) {}
+	uint32 bi = (uint32)(((uintptr_t)p >> 4) * 2654435761u) % HD_SLOTS;
+	for (; g_hdBlocks[bi].p; bi = (bi + 1) % HD_SLOTS)
+		if (g_hdBlocks[bi].p == p) { g_hdBlocks[bi].p = (void *)1; break; }
+	__sync_lock_release(&g_hdLock);
+}
+static void hdDump(const char *file) {
+	if (g_hd != 1) return;
+	g_hdBusy++;
+	uint64 *bytes = (uint64 *)__libc_calloc(HD_STACKS, 16);
+	for (uint32 i = 0; i < HD_SLOTS; i++)
+		if (g_hdBlocks[i].p > (void *)1) { bytes[g_hdBlocks[i].stack * 2] += g_hdBlocks[i].size; bytes[g_hdBlocks[i].stack * 2 + 1]++; }
+	FILE *f = fopen(file, "w");
+	FILE *m = fopen("/proc/self/maps", "r");
+	char line[256];
+	if (m && fgets(line, sizeof(line), m)) fprintf(f, "# %s", line);
+	if (m) fclose(m);
+	for (uint32 i = 0; i < HD_STACKS; i++)
+		if (bytes[i * 2]) {
+			fprintf(f, "%llu %llu", (unsigned long long)bytes[i * 2], (unsigned long long)bytes[i * 2 + 1]);
+			for (int k = 0; k < HD_DEPTH; k++) fprintf(f, " %p", g_hdStacks[i].ra[k]);
+			fprintf(f, "\n");
+		}
+	fclose(f);
+	__libc_free(bytes);
+	g_hdBusy--;
+}
 static inline void heapAdd(void *p, void *ra) {
 	if (!p) return;
 	size_t n = malloc_usable_size(p) + sizeof(size_t);
+	hdAdd(p, n);
 	size_t c = __atomic_add_fetch(&g_heapCur, n, __ATOMIC_RELAXED);
 	__atomic_add_fetch(&g_heapBlocks, 1, __ATOMIC_RELAXED);
 	if (fromSdl(ra)) __atomic_add_fetch(&g_sdlCur, n, __ATOMIC_RELAXED);
@@ -88,6 +162,7 @@ static inline void heapAdd(void *p, void *ra) {
 }
 static inline void heapSub(void *p, void *ra) {
 	if (!p) return;
+	hdSub(p);
 	size_t n = malloc_usable_size(p) + sizeof(size_t);
 	__atomic_sub_fetch(&g_heapCur, n, __ATOMIC_RELAXED);
 	__atomic_sub_fetch(&g_heapBlocks, 1, __ATOMIC_RELAXED);
@@ -294,6 +369,8 @@ void endOfFrame() {
 				Grim::g_grim->debugLua(Common::String(l.arg.c_str()));
 		} else if (l.cmd == "cgon") {
 			grim_scout_cgon();
+		} else if (l.cmd == "heapdump") {
+			hdDump(l.arg.c_str());
 		} else if (l.cmd == "cgdump") {
 			grim_scout_cgdump();
 		} else if (l.cmd == "shot") {
