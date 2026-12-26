@@ -423,7 +423,7 @@ if(scummvm_plugins)
         # flags, scout/build-float.sh, plays the same). Jump tables for the
         # Lua interpreter's switch: ESP-IDF turns them off for code that must
         # run with the flash cache off, which a plugin in PSRAM never does.
-        set(plugin_opts "${scummvm_opts};-w;-O2;-fno-math-errno;-fsingle-precision-constant;-fjump-tables;-ftree-switch-conversion;-include;${CMAKE_CURRENT_LIST_DIR}/port/grim_fastmath.h")
+        set(plugin_opts "${scummvm_opts};-w;-O2;-fno-math-errno;-fsingle-precision-constant;-fjump-tables;-ftree-switch-conversion;-DFORBIDDEN_SYMBOL_ALLOW_ALL;-include;${CMAKE_CURRENT_LIST_DIR}/port/grim_fastmath.h")
         foreach(src ${plugin_srcs_${name}})
             if(src MATCHES "^${patched_dir}/")
                 string(REPLACE "${patched_dir}/" "" rel ${src})

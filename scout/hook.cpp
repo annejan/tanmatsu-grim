@@ -85,7 +85,7 @@ static size_t g_sdlCur, g_enginePeak;
 #define HD_STACKS (1u << 16)
 #define HD_DEPTH 8
 struct HdBlock { void *p; uint32 size; uint32 stack; };
-struct HdStack { void *ra[HD_DEPTH]; uint32 used; };
+struct HdStack { void *ra[HD_DEPTH]; uint32 used; uint32 calls; uint64 callBytes; };
 static HdBlock *g_hdBlocks;
 static HdStack *g_hdStacks;
 static int g_hd = -1;
@@ -115,6 +115,7 @@ static void hdAdd(void *p, size_t n) {
 		if (!g_hdStacks[si].used) { memcpy(g_hdStacks[si].ra, bt + 1, sizeof(g_hdStacks[si].ra)); g_hdStacks[si].used = 1; break; }
 		if (!memcmp(g_hdStacks[si].ra, bt + 1, sizeof(g_hdStacks[si].ra))) break;
 	}
+	g_hdStacks[si].calls++; g_hdStacks[si].callBytes += n;
 	uint32 bi = (uint32)(((uintptr_t)p >> 4) * 2654435761u) % HD_SLOTS;
 	while (g_hdBlocks[bi].p && g_hdBlocks[bi].p != (void *)1) bi = (bi + 1) % HD_SLOTS;
 	g_hdBlocks[bi].p = p; g_hdBlocks[bi].size = (uint32)n; g_hdBlocks[bi].stack = si;
@@ -148,6 +149,21 @@ static void hdDump(const char *file) {
 		}
 	fclose(f);
 	__libc_free(bytes);
+	g_hdBusy--;
+}
+// "calldump <file>": allocation calls and bytes per call stack since the last calldump.
+static void hdCallDump(const char *file) {
+	if (g_hd != 1) return;
+	g_hdBusy++;
+	FILE *f = fopen(file, "w");
+	for (uint32 i = 0; i < HD_STACKS; i++)
+		if (g_hdStacks[i].calls) {
+			fprintf(f, "%llu %u", (unsigned long long)g_hdStacks[i].callBytes, g_hdStacks[i].calls);
+			for (int k = 0; k < HD_DEPTH; k++) fprintf(f, " %p", g_hdStacks[i].ra[k]);
+			fprintf(f, "\n");
+			g_hdStacks[i].calls = 0; g_hdStacks[i].callBytes = 0;
+		}
+	fclose(f);
 	g_hdBusy--;
 }
 static inline void heapAdd(void *p, void *ra) {
@@ -369,6 +385,8 @@ void endOfFrame() {
 				Grim::g_grim->debugLua(Common::String(l.arg.c_str()));
 		} else if (l.cmd == "cgon") {
 			grim_scout_cgon();
+		} else if (l.cmd == "calldump") {
+			hdCallDump(l.arg.c_str());
 		} else if (l.cmd == "heapdump") {
 			hdDump(l.arg.c_str());
 		} else if (l.cmd == "cgdump") {

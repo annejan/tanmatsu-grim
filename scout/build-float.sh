@@ -4,7 +4,7 @@
 # ($FLOATFLAGS and the port's grim_fastmath.h), to see on the PC what they change in the game.
 S=${S:-$HOME/Projects/tanmatsu-scummvm/components/scummvm/scummvm}
 P=$(dirname $0)/../components/scummvm/port
-FLOATFLAGS=${FLOATFLAGS:--fsingle-precision-constant -fno-math-errno -include $P/grim_fastmath.h}
+FLOATFLAGS=${FLOATFLAGS:--fsingle-precision-constant -fno-math-errno -DFORBIDDEN_SYMBOL_ALLOW_ALL -include $P/grim_fastmath.h}
 set -e
 objs=""
 for o in $(find engines/grim graphics/tinygl math -name '*.o' | grep -v '/detection.o$' | sort); do

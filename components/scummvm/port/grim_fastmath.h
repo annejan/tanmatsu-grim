@@ -29,4 +29,58 @@ static inline float grim_sqrtf(float x) {
 #define acos(x) acosf(x)
 #define atan2(y, x) atan2f(y, x)
 #define pow(x, y) powf(x, y)
+
+// List nodes without the heap. TinyGL keeps the draw calls of a frame in a
+// Common::List of pointers, and the dirty rectangles in another: 2600 nodes
+// a frame in the casino, each a malloc and a free, each with interrupts off
+// for a while on the badge. These nodes come from a free list of small
+// blocks instead. One thread only: the one that draws.
+// (Needs FORBIDDEN_SYMBOL_ALLOW_ALL on the command line: this pulls in
+// common/scummsys.h before the file can say so itself.)
+#include <stdlib.h>
+#include "common/list_intern.h"
+
+#define GRIM_NODE_POOL 1
+// 28 bytes for a rectangle node on the badge, 36 on a 64-bit PC
+#define GRIM_NODE_SIZE (sizeof(void *) == 4 ? 32 : 48)
+
+inline void *&grimNodeHead() {
+    static void *head = nullptr;
+    return head;
+}
+inline void *grimNodeAlloc() {
+    void *&head = grimNodeHead();
+    if (head == nullptr) {
+        char *chunk = (char *)malloc(GRIM_NODE_SIZE * 512);
+        for (int i = 0; i < 512; i++) {
+            *(void **)(chunk + i * GRIM_NODE_SIZE) = head;
+            head = chunk + i * GRIM_NODE_SIZE;
+        }
+    }
+    void *p = head;
+    head = *(void **)p;
+    return p;
+}
+inline void grimNodeRelease(void *p) {
+    if (p == nullptr)
+        return;
+    void *&head = grimNodeHead();
+    *(void **)p = head;
+    head = p;
+}
+
+namespace TinyGL {
+class DrawCall;
+}
+namespace Common {
+namespace ListInternal {
+template<>
+struct Node<TinyGL::DrawCall *> : public NodeBase {
+    TinyGL::DrawCall *_data;
+    Node(TinyGL::DrawCall *const &x) : _data(x) {}
+    static void *operator new(size_t) { return grimNodeAlloc(); }
+    static void operator delete(void *p) { grimNodeRelease(p); }
+};
+} // namespace ListInternal
+} // namespace Common
 #endif
