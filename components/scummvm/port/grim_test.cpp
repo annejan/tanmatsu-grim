@@ -12,6 +12,8 @@
 #include "common/events.h"
 #include "common/system.h"
 #include "engines/grim/grim.h"
+#include "engines/grim/actor.h"
+#include "engines/grim/set.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,23 +38,24 @@ struct Phase {
 // The docks first: in build 1 the game left the casino by itself after
 // Manny had turned (to a set that the test pack does not hold).
 const Phase kPhases[] = {
-    {"office", 15000, kNone, nullptr},
-    {"load_dd", 3000, kLua, "start_script(function() dd:switch_to_set() manny:put_in_set(dd) manny:setpos(0,0,0) end)"},
-    {"idle_dd", 10000, kNone, nullptr},
-    {"turn_dd", 6000, kLeftDown, nullptr},
-    {"idle_dd_2t", 10000, kAsyncOn, nullptr}, // the picture on the second core
-    {"turn_dd_2t", 6000, kLeftDown, nullptr},
+    {"office", 8000, kNone, nullptr},
     {"load_cn", 3000, kLua, "start_script(function() cn:switch_to_set() manny:put_in_set(cn) manny:setpos(0,0,0) end)"},
-    {"idle_cn_2t", 10000, kLeftUp, nullptr},
-    {"turn_cn_2t", 6000, kLeftDown, nullptr},
-    {"idle_cn", 10000, kAsyncOff, nullptr},
+    {"idle_cn", 8000, kNone, nullptr},
     {"turn_cn", 6000, kLeftDown, nullptr},
+    {"idle_cn_2t", 8000, kAsyncOn, nullptr}, // the picture on the second core
+    {"turn_cn_2t", 6000, kLeftDown, nullptr},
+    {"load_dd", 3000, kLua, "start_script(function() dd:switch_to_set() manny:put_in_set(dd) manny:setpos(0,0,0) end)"},
+    {"idle_dd_2t", 8000, kLeftUp, nullptr},
+    {"turn_dd_2t", 6000, kLeftDown, nullptr},
+    {"idle_dd", 6000, kAsyncOff, nullptr},
+    {"turn_dd", 6000, kLeftDown, nullptr},
     {"end", 0, kQuit, nullptr},
 };
 
 int s_phase = -1;
 int64_t s_phaseStart, s_last;
 uint32 s_turns, s_worstUs, s_pictures, s_presentUs, s_allocs, s_jobUs, s_joinUs;
+float s_yaw, s_turned; // how far the player's actor turned in the phase, in degrees
 bool s_inHook;
 
 void key(bool down) {
@@ -73,6 +76,7 @@ void begin(int phase, int64_t now) {
     s_presentUs = grim_port_present_us;
     s_allocs = grim_port_allocs;
     s_jobUs = TinyGL::g_scoutJobUs;
+    s_turned = 0;
     s_joinUs = TinyGL::g_scoutJoinUs;
     if (phase == 1)
         grim_port_profile_start(); // keeps the last minute: the office is not in it
@@ -134,6 +138,15 @@ void hook() {
     const uint32 turn = (uint32)(now - s_last);
     s_last = now;
     s_turns++;
+    if (Grim::Actor *a = Grim::g_grim->getSelectedActor()) {
+        // Game time is the clock, so degrees a second must not depend on the frame rate.
+        const float yaw = a->getYaw().getDegrees();
+        float d = yaw - s_yaw;
+        while (d > 180) d -= 360;
+        while (d < -180) d += 360;
+        s_turned += d < 0 ? -d : d;
+        s_yaw = yaw;
+    }
     if (turn > s_worstUs)
         s_worstUs = turn;
     const uint32 ms = (uint32)((now - s_phaseStart) / 1000);
@@ -141,16 +154,17 @@ void hook() {
         const uint32 pictures = grim_port_pictures - s_pictures;
         const uint32 presentUs = grim_port_present_us - s_presentUs;
         const uint32 n = s_turns ? s_turns : 1;
-        char line[360];
+        char line[420];
         snprintf(line, sizeof(line),
                  "GRIMTEST %s: %u turns in %u ms = %u.%02u a second, worst %u ms, %u pictures, present %u us each, "
-                 "%u allocations a turn, psram free %u lowest %u, drawing %u us a turn, waited for it %u us a turn",
+                 "%u allocations a turn, psram free %u lowest %u, drawing %u us a turn, waited for it %u us a turn, turned %d degrees, set %s",
                  p.name, (unsigned)s_turns, (unsigned)ms, (unsigned)(s_turns * 1000 / ms),
                  (unsigned)(s_turns * 100000ull / ms % 100), (unsigned)(s_worstUs / 1000), (unsigned)pictures,
                  (unsigned)(pictures ? presentUs / pictures : 0),
                  (unsigned)((grim_port_allocs - s_allocs) / (s_turns ? s_turns : 1)), (unsigned)grim_port_psram_free(),
                  (unsigned)grim_port_psram_lowest(), (unsigned)((TinyGL::g_scoutJobUs - s_jobUs) / n),
-                 (unsigned)((TinyGL::g_scoutJoinUs - s_joinUs) / n));
+                 (unsigned)((TinyGL::g_scoutJoinUs - s_joinUs) / n), (int)s_turned,
+                 Grim::g_grim->getCurrSet() ? Grim::g_grim->getCurrSet()->getName().c_str() : "none");
         grim_port_log(line);
         begin(s_phase + 1, grim_port_us());
     }

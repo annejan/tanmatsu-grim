@@ -69,6 +69,20 @@ def main():
     table("Working, by function:", working, lambda s: names[s[0]], 40)
     table("Working, by the first function on the stack that is not the heap, a lock or FreeRTOS:", working,
           lambda s: chain(s, 1, low) or "?", 30)
+    def under(s, parent):
+        # the function that the engine's main loop called: the last stack entry before it
+        last = names[s[0]]
+        for x in s[3:]:
+            if not x:
+                continue
+            if names[x].startswith(parent):
+                return last
+            last = names[x]
+        return "(not on the 20 stack words)"
+    table("All samples, by what GrimEngine::mainLoop called:", samples, lambda s: under(s, "Grim::GrimEngine::mainLoop"), 15)
+    table("All samples, by what GrimEngine::updateDisplayScene called:",
+          [s for s in samples if any(x and names[x].startswith("Grim::GrimEngine::updateDisplayScene") for x in s[3:])],
+          lambda s: under(s, "Grim::GrimEngine::updateDisplayScene"), 15)
     heap = [s for s in working if names[s[0]].startswith(low[:14]) or names[s[1]].startswith(low[:14])]
     table("Working in the heap or a critical section (%d samples), by chain:" % len(heap), heap,
           lambda s: names[s[0]] + " <- " + chain(s, 5, low), 20)
