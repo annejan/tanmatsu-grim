@@ -354,6 +354,57 @@ plays both. The whole small set is listed in
 `~/scout-data/sdcard/MANIFEST-grim-films.txt` for the card
 session.
 
+## Third badge test (build 12, 2026-12-26 20:33 to 20:50)
+
+Build 12 is build 11 with pictures saved by the timed run
+(`/sd/grim/shots/NN_<phase>.raw`, RGB565 320x240). Two timed runs of 131 s
+and one start as a player; logs and pictures in `out/build12/` (not in
+git), eight pictures on `out/build12/sheet.png`. No crash, no fatal
+error, no picture not decoded.
+
+| Phase | Run 1, turns a second | Run 2 | Build 8 or 1 |
+|---|---|---|---|
+| Casino, standing (one core) | 26.67, 78 pictures | 19.44, 72 pictures | 3.90 (build 1) |
+| Casino, walking (one core) | 9.74 | 9.50 | 4.28 (build 1) |
+| Casino, standing, worker | 9.37 | 9.20 | - |
+| Casino, walking, worker | 10.31 | 10.72 | - |
+| Docks, standing, worker | 9.33 | 6.92 | 6.64 |
+| Docks, walking, worker | 5.65 (one turn of 2.0 s) | 8.06 | 5.74 |
+| Docks, standing (one core) | 6.64 | 6.92 | 6.62 |
+| Docks, walking (one core) | 7.23 | 8.22 | 5.40 |
+
+- Films: the hardware decoder takes 1.23 to 1.39 ms for a 320x240
+  picture, worst 2.9 ms; 69 of 69 and 300 of 300 pictures decoded. The
+  colours are right (BGR order): the LucasArts and Double Fine logos on
+  the sheet. The timer task's stack is enough. The microphone heard the
+  logo's sound at second 10 and the intro's from second 27 (-41 to -47
+  dBFS against a room of -52 to -59) in all three starts. The picture
+  rate of a film on the panel was not measured.
+- The casino standing still is 19 to 27 turns a second only because
+  nothing moves there then (72 to 78 pictures in 8 s); with the worker
+  the same scene redraws every turn (9.2 to 9.4). Read the walking rows.
+- Memory: lowest PSRAM free in the whole run 6.55 MB and 6.57 MB (during
+  the casino's first seconds, with the intro film still playing; build 8
+  had 8.33 MB without film and speech), 8.96 and 9.05 MB at the end with
+  a largest block of 6.95 and 7.08 MB. Internal RAM 42.6 KB at the
+  lowest.
+- F2 wrote the save in 9.9 s and 6.7 s (the engine stands still that
+  long); F3 loaded it in 10.0 s and 12.7 s and the docks came back
+  (picture 16). Slow: the save is 3.7 MB.
+- The power button's path left the game in both runs, 2.0 and 1.1 s
+  after the first "press"; the launcher took BadgeLink mode after it.
+- The office phase ended while the intro still played (Manny is in his
+  office from the film's start), so the casino was loaded under the
+  running film. It held.
+- Started as a player (timed.txt reads 0): logos and intro play, 12.1 MB
+  free in the film, no test line in the log. Nobody pressed a key: real
+  keys are still untested.
+- `-funsigned-char` on the PC (`scout/build-floatu.sh`, `scummvm-uchar`):
+  the same script gives the same 418 first frames (both films, the
+  office) and then the same scenes with other animation phases, as two
+  runs of one binary with another heap layout do. No fault from the
+  sign of `char` seen.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in

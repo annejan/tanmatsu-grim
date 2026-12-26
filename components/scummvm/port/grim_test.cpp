@@ -17,6 +17,9 @@
 #include "engines/grim/set.h"
 
 #include <stdio.h>
+#include <sys/stat.h>
+#include "graphics/surface.h"
+#include "graphics/tinygl/tinygl.h"
 #include <stdlib.h>
 #include "grim_port.h"
 
@@ -170,6 +173,27 @@ void begin(int phase, int64_t now) {
 
 bool s_timed = false;
 
+// A picture of what the engine drew, for a run with nobody at the badge:
+// /sd/grim/shots/NN_<name>.raw, RGB565, little-endian, the render's size.
+int s_shots = 0;
+void shot(const char *name) {
+    Graphics::Surface *src = TinyGL::copyFromFrameBuffer(g_system->getScreenFormat());
+    if (src == nullptr)
+        return;
+    mkdir("/sd/grim/shots", 0777);
+    char path[80];
+    snprintf(path, sizeof(path), "/sd/grim/shots/%02d_%s.raw", s_shots++, name);
+    FILE *f = fopen(path, "wb");
+    if (f != nullptr) {
+        for (int y = 0; y < src->h; y++)
+            fwrite(src->getBasePtr(0, y), 2, src->w, f);
+        fclose(f);
+    }
+    src->free();
+    delete src;
+}
+uint32 s_filmShotAt = 0;
+
 void hook() {
     if (s_inHook || Grim::g_grim == nullptr)
         return;
@@ -223,7 +247,14 @@ void hook() {
             s_inMoSince = ms ? ms : 1;
         done = (s_inMoSince != 0 && ms - s_inMoSince >= 5000) || ms >= 90000;
     }
+    // Up to five pictures of the films of the game's start, three seconds apart.
+    if (s_phase == 0 && Grim::g_grim->getMode() == Grim::GrimEngine::SmushMode && s_shots < 5 &&
+        ms - s_filmShotAt >= 3000) {
+        s_filmShotAt = ms;
+        shot("film");
+    }
     if (done) {
+        shot(p.name);
         const uint32 pictures = grim_port_pictures - s_pictures;
         const uint32 presentUs = grim_port_present_us - s_presentUs;
         const uint32 n = s_turns ? s_turns : 1;
