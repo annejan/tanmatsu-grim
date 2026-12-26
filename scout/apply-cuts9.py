@@ -30,6 +30,7 @@ edit("/graphics/tinygl/init.cpp", [("""#include "common/singleton.h"
 #include <pthread.h>
 #include <stdlib.h>
 extern "C" void grim_port_worker_begin() __attribute__((weak)); // the badge: stack and core of the next thread
+extern "C" int64_t grim_port_us() __attribute__((weak));       // the badge: a clock, for the timed run
 
 namespace TinyGL {
 
@@ -40,6 +41,7 @@ static volatile bool s_asyncBusy;
 static bool s_asyncThread;
 static pthread_t s_asyncId;
 static int s_asyncOn = -1;
+uint32 g_scoutJobUs, g_scoutJoinUs; // time in the worker's jobs, time the engine waited for them
 
 static void *scoutWorker(void *) {
 	for (;;) {
@@ -48,7 +50,10 @@ static void *scoutWorker(void *) {
 			pthread_cond_wait(&s_asyncCond, &s_asyncLock);
 		void (*job)() = s_asyncJob;
 		pthread_mutex_unlock(&s_asyncLock);
+		int64_t t0 = grim_port_us ? grim_port_us() : 0;
 		job();
+		if (grim_port_us)
+			g_scoutJobUs += (uint32)(grim_port_us() - t0);
 		pthread_mutex_lock(&s_asyncLock);
 		s_asyncJob = nullptr;
 		s_asyncBusy = false;
@@ -62,10 +67,13 @@ static void *scoutWorker(void *) {
 void scoutJoin() {
 	if (!s_asyncBusy || (s_asyncThread && pthread_equal(pthread_self(), s_asyncId)))
 		return;
+	int64_t t0 = grim_port_us ? grim_port_us() : 0;
 	pthread_mutex_lock(&s_asyncLock);
 	while (s_asyncBusy)
 		pthread_cond_wait(&s_asyncCond, &s_asyncLock);
 	pthread_mutex_unlock(&s_asyncLock);
+	if (grim_port_us)
+		g_scoutJoinUs += (uint32)(grim_port_us() - t0);
 }
 
 // Runs job on the worker and returns at once; false when GRIM_ASYNC is not set.
@@ -129,7 +137,8 @@ edit("/engines/grim/gfx_tinygl.cpp", [("""void GfxTinyGL::flipBuffer(bool opport
 
 	Common::List<Common::Rect> dirtyAreas;
 """, """} // namespace Grim
-namespace TinyGL { void scoutJoin(); bool scoutAsyncStart(void (*job)()); }
+namespace TinyGL { void scoutJoin(); bool scoutAsyncStart(void (*job)()); extern uint32 g_scoutJobUs; }
+extern "C" int64_t grim_port_us() __attribute__((weak));
 namespace Grim {
 
 static void scoutPresent();
@@ -140,8 +149,12 @@ void GfxTinyGL::flipBuffer(bool opportunistic) {
 		g_system->updateScreen();
 		return;
 	}
-	if (!TinyGL::scoutAsyncStart(scoutPresent)) // scout: on the worker thread, or here
+	if (!TinyGL::scoutAsyncStart(scoutPresent)) { // scout: on the worker thread, or here
+		int64_t t0 = grim_port_us ? grim_port_us() : 0;
 		scoutPresent();
+		if (grim_port_us)
+			TinyGL::g_scoutJobUs += (uint32)(grim_port_us() - t0);
+	}
 }
 
 static void scoutPresent() {

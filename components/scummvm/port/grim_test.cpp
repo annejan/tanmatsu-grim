@@ -19,6 +19,7 @@
 
 namespace TinyGL {
 void scoutAsyncSet(int on);
+extern uint32 g_scoutJobUs, g_scoutJoinUs;
 }
 
 namespace {
@@ -51,7 +52,7 @@ const Phase kPhases[] = {
 
 int s_phase = -1;
 int64_t s_phaseStart, s_last;
-uint32 s_turns, s_worstUs, s_pictures, s_presentUs, s_allocs;
+uint32 s_turns, s_worstUs, s_pictures, s_presentUs, s_allocs, s_jobUs, s_joinUs;
 bool s_inHook;
 
 void key(bool down) {
@@ -71,6 +72,8 @@ void begin(int phase, int64_t now) {
     s_pictures = grim_port_pictures;
     s_presentUs = grim_port_present_us;
     s_allocs = grim_port_allocs;
+    s_jobUs = TinyGL::g_scoutJobUs;
+    s_joinUs = TinyGL::g_scoutJoinUs;
     if (phase == 1)
         grim_port_profile_start(); // keeps the last minute: the office is not in it
     const Phase &p = kPhases[phase];
@@ -137,15 +140,17 @@ void hook() {
     if (ms >= p.ms) {
         const uint32 pictures = grim_port_pictures - s_pictures;
         const uint32 presentUs = grim_port_present_us - s_presentUs;
-        char line[280];
+        const uint32 n = s_turns ? s_turns : 1;
+        char line[360];
         snprintf(line, sizeof(line),
                  "GRIMTEST %s: %u turns in %u ms = %u.%02u a second, worst %u ms, %u pictures, present %u us each, "
-                 "%u allocations a turn, psram free %u lowest %u",
+                 "%u allocations a turn, psram free %u lowest %u, drawing %u us a turn, waited for it %u us a turn",
                  p.name, (unsigned)s_turns, (unsigned)ms, (unsigned)(s_turns * 1000 / ms),
                  (unsigned)(s_turns * 100000ull / ms % 100), (unsigned)(s_worstUs / 1000), (unsigned)pictures,
                  (unsigned)(pictures ? presentUs / pictures : 0),
                  (unsigned)((grim_port_allocs - s_allocs) / (s_turns ? s_turns : 1)), (unsigned)grim_port_psram_free(),
-                 (unsigned)grim_port_psram_lowest());
+                 (unsigned)grim_port_psram_lowest(), (unsigned)((TinyGL::g_scoutJobUs - s_jobUs) / n),
+                 (unsigned)((TinyGL::g_scoutJoinUs - s_joinUs) / n));
         grim_port_log(line);
         begin(s_phase + 1, grim_port_us());
     }

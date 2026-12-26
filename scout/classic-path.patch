@@ -47,7 +47,7 @@ diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap
  
 diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gfx_tinygl.cpp
 --- patched.orig/engines/grim/gfx_tinygl.cpp	2026-12-26 03:24:49.621232460 +0100
-+++ patched/engines/grim/gfx_tinygl.cpp	2026-12-26 13:44:45.591666684 +0100
++++ patched/engines/grim/gfx_tinygl.cpp	2026-12-26 14:06:37.148296206 +0100
 @@ -19,6 +19,7 @@
   *
   */
@@ -148,12 +148,13 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  
  	_currentShadowArray = nullptr;
  	tglViewport(0, 0, _screenWidth, _screenHeight);
-@@ -176,12 +247,23 @@
+@@ -176,12 +247,28 @@
  	tglClear(TGL_DEPTH_BUFFER_BIT);
  }
  
 +} // namespace Grim
-+namespace TinyGL { void scoutJoin(); bool scoutAsyncStart(void (*job)()); }
++namespace TinyGL { void scoutJoin(); bool scoutAsyncStart(void (*job)()); extern uint32 g_scoutJobUs; }
++extern "C" int64_t grim_port_us() __attribute__((weak));
 +namespace Grim {
 +
 +static void scoutPresent();
@@ -164,15 +165,19 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  		g_system->updateScreen();
  		return;
  	}
-+	if (!TinyGL::scoutAsyncStart(scoutPresent)) // scout: on the worker thread, or here
++	if (!TinyGL::scoutAsyncStart(scoutPresent)) { // scout: on the worker thread, or here
++		int64_t t0 = grim_port_us ? grim_port_us() : 0;
 +		scoutPresent();
++		if (grim_port_us)
++			TinyGL::g_scoutJobUs += (uint32)(grim_port_us() - t0);
++	}
 +}
  
 +static void scoutPresent() {
  	Common::List<Common::Rect> dirtyAreas;
  	TinyGL::presentBuffer(dirtyAreas);
  
-@@ -902,17 +984,33 @@
+@@ -902,17 +989,33 @@
  	tglDisable(TGL_LIGHT0 + lightId);
  }
  
@@ -209,7 +214,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  				uint16 val = bufPtr[i];
  				// fix the value if it is incorrectly set to the bitmap transparency color
  				if (val == 0xf81f) {
-@@ -920,6 +1018,7 @@
+@@ -920,6 +1023,7 @@
  				}
  				buf[i] = ((uint32)val) * 0x10000 / 100 / (0x10000 - val) << 14;
  			}
@@ -217,7 +222,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  			bitmap->_data[pic].free();
  			bitmap->_data[pic] = buffer;
  			imgs[pic] = tglGenBlitImage();
-@@ -929,9 +1028,21 @@
+@@ -929,9 +1033,21 @@
  		for (int i = 0; i < bitmap->_numImages; ++i) {
  			imgs[i] = tglGenBlitImage();
  			const Graphics::Surface &imageBuffer = bitmap->getImageData(i);
@@ -240,7 +245,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  }
  
  void GfxTinyGL::drawBitmap(const Bitmap *bitmap, int x, int y, uint32 layer) {
-@@ -992,12 +1103,12 @@
+@@ -992,12 +1108,12 @@
  			tglEnable(TGL_BLEND);
  			tglBlendFunc(TGL_SRC_ALPHA, TGL_ONE_MINUS_SRC_ALPHA);
  		}
@@ -255,7 +260,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  	}
  }
  
-@@ -1042,9 +1153,15 @@
+@@ -1042,9 +1158,15 @@
  		userData[j].width = buf.w;
  		userData[j].height = buf.h;
  		userData[j].image = tglGenBlitImage();
@@ -272,7 +277,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  
  		if (g_grim->getGameType() == GType_MONKEY4) {
  			userData[j].y -= font->getBaseOffsetY();
-@@ -1063,7 +1180,7 @@
+@@ -1063,7 +1185,7 @@
  		tglBlendFunc(TGL_SRC_ALPHA, TGL_ONE_MINUS_SRC_ALPHA);
  		int numLines = text->getNumLines();
  		for (int i = 0; i < numLines; ++i) {
@@ -281,7 +286,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  		}
  		tglDisable(TGL_BLEND);
  	}
-@@ -1091,10 +1208,17 @@
+@@ -1091,10 +1213,17 @@
  	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_WRAP_S, TGL_REPEAT);
  	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_WRAP_T, TGL_REPEAT);
  
@@ -302,7 +307,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  		uint8 *texdata = new uint8[texture->_width * texture->_height * 4];
  		uint8 *texdatapos = texdata;
  
-@@ -1155,11 +1279,18 @@
+@@ -1155,11 +1284,18 @@
  void GfxTinyGL::prepareMovieFrame(Graphics::Surface *frame) {
  	if (_smushImage == nullptr)
  		_smushImage = tglGenBlitImage();
@@ -1167,7 +1172,7 @@ diff -ru -x obj patched.orig/engines/grim/savegame.cpp patched/engines/grim/save
  	return s;
 diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/init.cpp
 --- patched.orig/graphics/tinygl/init.cpp	2026-12-26 13:44:10.663752106 +0100
-+++ patched/graphics/tinygl/init.cpp	2026-12-26 13:58:54.254502943 +0100
++++ patched/graphics/tinygl/init.cpp	2026-12-26 14:06:37.147908116 +0100
 @@ -25,6 +25,8 @@
   * It also has modifications by the ResidualVM-team, which are covered under the GPLv2 (or later).
   */
@@ -1177,7 +1182,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
  #include "common/singleton.h"
  #include "common/array.h"
  
-@@ -93,7 +95,86 @@
+@@ -93,7 +95,94 @@
  
  GLContext *gl_ctx;
  
@@ -1187,6 +1192,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
 +#include <pthread.h>
 +#include <stdlib.h>
 +extern "C" void grim_port_worker_begin() __attribute__((weak)); // the badge: stack and core of the next thread
++extern "C" int64_t grim_port_us() __attribute__((weak));       // the badge: a clock, for the timed run
 +
 +namespace TinyGL {
 +
@@ -1197,6 +1203,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
 +static bool s_asyncThread;
 +static pthread_t s_asyncId;
 +static int s_asyncOn = -1;
++uint32 g_scoutJobUs, g_scoutJoinUs; // time in the worker's jobs, time the engine waited for them
 +
 +static void *scoutWorker(void *) {
 +	for (;;) {
@@ -1205,7 +1212,10 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
 +			pthread_cond_wait(&s_asyncCond, &s_asyncLock);
 +		void (*job)() = s_asyncJob;
 +		pthread_mutex_unlock(&s_asyncLock);
++		int64_t t0 = grim_port_us ? grim_port_us() : 0;
 +		job();
++		if (grim_port_us)
++			g_scoutJobUs += (uint32)(grim_port_us() - t0);
 +		pthread_mutex_lock(&s_asyncLock);
 +		s_asyncJob = nullptr;
 +		s_asyncBusy = false;
@@ -1219,10 +1229,13 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
 +void scoutJoin() {
 +	if (!s_asyncBusy || (s_asyncThread && pthread_equal(pthread_self(), s_asyncId)))
 +		return;
++	int64_t t0 = grim_port_us ? grim_port_us() : 0;
 +	pthread_mutex_lock(&s_asyncLock);
 +	while (s_asyncBusy)
 +		pthread_cond_wait(&s_asyncCond, &s_asyncLock);
 +	pthread_mutex_unlock(&s_asyncLock);
++	if (grim_port_us)
++		g_scoutJoinUs += (uint32)(grim_port_us() - t0);
 +}
 +
 +// Runs job on the worker and returns at once; false when GRIM_ASYNC is not set.
@@ -1798,3 +1811,30 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinyg
  
  	RasterizationState captureState() const;
  	void applyState(const RasterizationState &state, const Common::Rect *clippingRectangle) const;
+diff -ru -x obj patched.orig/graphics/tinygl/zmath.cpp patched/graphics/tinygl/zmath.cpp
+--- patched.orig/graphics/tinygl/zmath.cpp	2026-12-26 14:05:34.184121517 +0100
++++ patched/graphics/tinygl/zmath.cpp	2026-12-26 14:05:34.199165193 +0100
+@@ -35,7 +35,7 @@
+ // It's not just unrolling, this is a different implementation that directly
+ // uses the formula whereas the previous one is using another method (which is generic and thus, slower)
+ static int MatrixInverse(float *m) {
+-	double inv[16];
++	float inv[16]; // scout: was double
+ 
+ 	inv[0] = m[5]  * m[10] * m[15] -
+ 		m[5]  * m[11] * m[14] -
+@@ -149,12 +149,12 @@
+ 		m[8] * m[1] * m[6] -
+ 		m[8] * m[2] * m[5];
+ 
+-	double det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
++	float det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+ 
+ 	if (det == 0)
+ 		return false;
+ 
+-	det = 1.0 / det;
++	det = 1.0f / det;
+ 
+ 	for (int i = 0; i < 16; i++) {
+ 		m[i] = inv[i] * det;
