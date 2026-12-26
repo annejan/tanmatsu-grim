@@ -41,6 +41,7 @@ void grim_port_profile_start(void);
 void grim_port_profile_stop(void);
 
 void grim_port_worker_begin(void);
+void *grim_port_thread(void);
 
 #ifdef __cplusplus
 }

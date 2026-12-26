@@ -94,3 +94,8 @@ void grim_port_worker_begin(void) {
     cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     esp_pthread_set_cfg(&cfg);
 }
+
+// pthread_self() asserts in a task that is not a pthread (the engine's).
+void *grim_port_thread(void) {
+    return xTaskGetCurrentTaskHandle();
+}

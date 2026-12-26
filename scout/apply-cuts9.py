@@ -40,10 +40,19 @@ static void (*s_asyncJob)();
 static volatile bool s_asyncBusy;
 static bool s_asyncThread;
 static pthread_t s_asyncId;
+static void *volatile s_asyncWorker; // the worker thread, as scoutSelf() names it
 static int s_asyncOn = -1;
 uint32 g_scoutJobUs, g_scoutJoinUs; // time in the worker's jobs, time the engine waited for them
 
+// Which thread runs. Not pthread_self() on the badge: ESP-IDF's stops the program
+// when a task that pthread_create() did not make asks (the engine's own task).
+extern "C" void *grim_port_thread() __attribute__((weak));
+static void *scoutSelf() {
+	return grim_port_thread ? grim_port_thread() : (void *)pthread_self();
+}
+
 static void *scoutWorker(void *) {
+	s_asyncWorker = scoutSelf();
 	for (;;) {
 		pthread_mutex_lock(&s_asyncLock);
 		while (!s_asyncJob)
@@ -65,7 +74,7 @@ static void *scoutWorker(void *) {
 
 // Waits until the worker has finished the picture. Every TinyGL call of the engine comes here.
 void scoutJoin() {
-	if (!s_asyncBusy || (s_asyncThread && pthread_equal(pthread_self(), s_asyncId)))
+	if (!s_asyncBusy || scoutSelf() == s_asyncWorker)
 		return;
 	int64_t t0 = grim_port_us ? grim_port_us() : 0;
 	pthread_mutex_lock(&s_asyncLock);

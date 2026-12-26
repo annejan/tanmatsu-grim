@@ -29,6 +29,9 @@ static inline float grim_sqrtf(float x) {
 #define acos(x) acosf(x)
 #define atan2(y, x) atan2f(y, x)
 #define pow(x, y) powf(x, y)
+#define floor(x) floorf(x)
+#define ceil(x) ceilf(x)
+#define fmod(x, y) fmodf(x, y)
 
 // List nodes without the heap. TinyGL keeps the draw calls of a frame in a
 // Common::List of pointers, and the dirty rectangles in another: 2600 nodes

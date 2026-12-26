@@ -385,6 +385,15 @@ set(hot_srcs ${upstream_srcs})
 # And TinyGL, which draws every pixel of Grim Fandango.
 list(FILTER hot_srcs INCLUDE REGEX "/graphics/(managed_surface|surface|blit/[a-z0-9_-]+|tinygl/[a-z0-9_-]+)\\.cpp$")
 set_source_files_properties(${hot_srcs} PROPERTIES COMPILE_OPTIONS "${scummvm_opts};-w;-O2")
+# The 3D maths library stays in the app, and the engine plugin calls it:
+# its out-of-line functions and the template code that the linker keeps
+# one copy of (Vector3d::normalize from matrix3.cpp, Rotation3D::getEuler
+# from quat.cpp). Single precision there too: the P4's FPU has no double,
+# and sqrt() or sin() on a double is a library call of thousands of cycles.
+set(math_srcs ${upstream_srcs})
+list(FILTER math_srcs INCLUDE REGEX "/math/(angle|matrix3|matrix4|quat|vector2d|vector3d|vector4d|plane|line2d|line3d|rect2d|frustum|glmath|ray)\\.cpp$")
+set_source_files_properties(${math_srcs} PROPERTIES COMPILE_OPTIONS
+    "${scummvm_opts};-w;-O2;-fno-math-errno;-fsingle-precision-constant;-DFORBIDDEN_SYMBOL_ALLOW_ALL;-include;${CMAKE_CURRENT_LIST_DIR}/port/grim_fastmath.h")
 # The detection sees the copy of the tables with the test pack's entry.
 set_source_files_properties(${S}/engines/grim/detection.cpp PROPERTIES COMPILE_OPTIONS
     "-I${patched_dir}/detect;${scummvm_opts};-w;-Os")

@@ -1172,7 +1172,7 @@ diff -ru -x obj patched.orig/engines/grim/savegame.cpp patched/engines/grim/save
  	return s;
 diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/init.cpp
 --- patched.orig/graphics/tinygl/init.cpp	2026-12-26 13:44:10.663752106 +0100
-+++ patched/graphics/tinygl/init.cpp	2026-12-26 14:06:37.147908116 +0100
++++ patched/graphics/tinygl/init.cpp	2026-12-26 14:20:15.768426345 +0100
 @@ -25,6 +25,8 @@
   * It also has modifications by the ResidualVM-team, which are covered under the GPLv2 (or later).
   */
@@ -1182,7 +1182,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
  #include "common/singleton.h"
  #include "common/array.h"
  
-@@ -93,7 +95,94 @@
+@@ -93,7 +95,103 @@
  
  GLContext *gl_ctx;
  
@@ -1202,10 +1202,19 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
 +static volatile bool s_asyncBusy;
 +static bool s_asyncThread;
 +static pthread_t s_asyncId;
++static void *volatile s_asyncWorker; // the worker thread, as scoutSelf() names it
 +static int s_asyncOn = -1;
 +uint32 g_scoutJobUs, g_scoutJoinUs; // time in the worker's jobs, time the engine waited for them
 +
++// Which thread runs. Not pthread_self() on the badge: ESP-IDF's stops the program
++// when a task that pthread_create() did not make asks (the engine's own task).
++extern "C" void *grim_port_thread() __attribute__((weak));
++static void *scoutSelf() {
++	return grim_port_thread ? grim_port_thread() : (void *)pthread_self();
++}
++
 +static void *scoutWorker(void *) {
++	s_asyncWorker = scoutSelf();
 +	for (;;) {
 +		pthread_mutex_lock(&s_asyncLock);
 +		while (!s_asyncJob)
@@ -1227,7 +1236,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
 +
 +// Waits until the worker has finished the picture. Every TinyGL call of the engine comes here.
 +void scoutJoin() {
-+	if (!s_asyncBusy || (s_asyncThread && pthread_equal(pthread_self(), s_asyncId)))
++	if (!s_asyncBusy || scoutSelf() == s_asyncWorker)
 +		return;
 +	int64_t t0 = grim_port_us ? grim_port_us() : 0;
 +	pthread_mutex_lock(&s_asyncLock);
