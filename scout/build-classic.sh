@@ -11,4 +11,4 @@ for f in engines/grim/grim engines/grim/resource engines/grim/remastered/overlay
   sh -c "$cmd -I$S/$(dirname $f)"
   objs="$objs patched/obj/$f.o"
 done
-sh -c "$(sed "s| -o scummvm\$| -o scummvm-classic hook.o -Wl,--wrap=SDL_PollEvent,--wrap=SDL_GetTicks,--wrap=SDL_Delay|; s|engines/grim/libgrim.a|$objs engines/grim/libgrim.a|" link.cmd)"
+sh -c "$(sed "s| -o scummvm\$| -o scummvm-classic hook.o -Wl,--wrap=SDL_PollEvent,--wrap=SDL_GetTicks,--wrap=SDL_Delay,--wrap=SDL_OpenAudio,--wrap=SDL_PauseAudio,--wrap=SDL_AddTimer,--wrap=SDL_RemoveTimer|; s|engines/grim/libgrim.a|$objs engines/grim/libgrim.a|" link.cmd)"

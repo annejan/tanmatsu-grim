@@ -8,15 +8,19 @@
 //   GRIM_STEP_MS long, so a run does not depend on how fast the PC or
 //   valgrind is, and the game sees the frame rate the badge would give.
 // - A script (GRIM_SCRIPT): lines "<frame> key <sdl keycode> down|up",
-//   "<frame> lua <code>", "<frame> mark <name>", "<frame> quit".
+//   "<frame> lua <code>", "<frame> mark <name>", "<frame> quit",
+//   "<frame> shot <file.ppm>", "<frame> cgon", "<frame> cgdump"
+//   (callgrind --zero-before=grim_scout_cgon --dump-before=grim_scout_cgdump).
 // - A log (GRIM_LOG): one line per frame with the instructions the main
-//   thread ran in user space (perf_event_open), and the marks.
+//   thread ran in user space (perf_event_open), every tenth frame the bytes
+//   of heap in use (mallinfo2), and the marks.
 #define FORBIDDEN_SYMBOL_ALLOW_ALL
 #include <SDL.h>
 #include <linux/perf_event.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <malloc.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -33,6 +37,14 @@ extern "C" {
 int __real_SDL_PollEvent(SDL_Event *ev);
 Uint32 __real_SDL_GetTicks(void);
 void __real_SDL_Delay(Uint32 ms);
+int __real_SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained);
+}
+
+// For callgrind --zero-before=grim_scout_cgon --dump-before=grim_scout_cgdump
+// (no valgrind headers on this PC, so no client requests).
+extern "C" {
+__attribute__((noinline)) void grim_scout_cgon() { __asm__(""); }
+__attribute__((noinline)) void grim_scout_cgdump() { __asm__(""); }
 }
 
 namespace {
@@ -51,6 +63,36 @@ int g_perf = -1;
 long long g_lastCount = 0;
 bool g_init = false;
 std::vector<SDL_Event> g_pending;
+// Sound and timers run on the main thread, from the virtual clock: the same
+// frame then holds the same work on every run, also under valgrind.
+SDL_AudioCallback g_audioCb = nullptr;
+void *g_audioUser = nullptr;
+int g_audioRate = 44100, g_audioChunk = 1024, g_audioBytesPerFrame = 4;
+long long g_audioOwed = 0; // sample frames * 1000
+SDL_TimerCallback g_timerCb = nullptr;
+void *g_timerParam = nullptr;
+std::vector<Uint8> g_audioBuf;
+long long g_audioCalls = 0;
+
+void advanceClock(unsigned ms) {
+	// timers every 10 ms, sound in the device's chunks
+	while (ms > 0) {
+		unsigned slice = ms > 10 ? 10 : ms;
+		g_now += slice;
+		ms -= slice;
+		if (g_timerCb)
+			g_timerCb(slice, g_timerParam);
+		if (g_audioCb) {
+			g_audioOwed += (long long)slice * g_audioRate;
+			while (g_audioOwed >= (long long)g_audioChunk * 1000) {
+				g_audioOwed -= (long long)g_audioChunk * 1000;
+				g_audioBuf.resize(g_audioChunk * g_audioBytesPerFrame);
+				g_audioCb(g_audioUser, g_audioBuf.data(), (int)g_audioBuf.size());
+				g_audioCalls++;
+			}
+		}
+	}
+}
 
 long long readCount() {
 	long long v = 0;
@@ -103,10 +145,15 @@ void endOfFrame() {
 	long long c = readCount();
 	if (g_log) {
 		fprintf(g_log, "f %ld %lld\n", g_frame, c - g_lastCount);
+		if (g_frame % 10 == 0) {
+			// the C heap in use: malloc arena plus mmapped blocks
+			struct mallinfo2 mi = mallinfo2();
+			fprintf(g_log, "h %ld %zu\n", g_frame, mi.uordblks + mi.hblkhd);
+		}
 	}
 	g_lastCount = c;
 	g_frame++;
-	g_now += g_step;
+	advanceClock(g_step);
 	while (g_next < g_script.size() && g_script[g_next].frame <= g_frame) {
 		const Line &l = g_script[g_next++];
 		if (g_log) {
@@ -125,6 +172,10 @@ void endOfFrame() {
 		} else if (l.cmd == "lua") {
 			if (Grim::g_grim)
 				Grim::g_grim->debugLua(Common::String(l.arg.c_str()));
+		} else if (l.cmd == "cgon") {
+			grim_scout_cgon();
+		} else if (l.cmd == "cgdump") {
+			grim_scout_cgdump();
 		} else if (l.cmd == "shot") {
 			Graphics::Surface *sf = g_system->lockScreen();
 			if (sf) {
@@ -175,4 +226,30 @@ extern "C" Uint32 __wrap_SDL_GetTicks(void) {
 
 extern "C" void __wrap_SDL_Delay(Uint32 ms) {
 	g_now += ms;
+}
+
+extern "C" int __wrap_SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained) {
+	int r = __real_SDL_OpenAudio(desired, obtained);
+	const SDL_AudioSpec *sp = obtained ? obtained : desired;
+	g_audioCb = desired->callback;
+	g_audioUser = desired->userdata;
+	g_audioRate = sp->freq;
+	g_audioChunk = sp->samples;
+	g_audioBytesPerFrame = sp->channels * (SDL_AUDIO_BITSIZE(sp->format) / 8);
+	return r;
+}
+
+// The device stays paused: SDL's own audio thread never calls the mixer.
+extern "C" void __wrap_SDL_PauseAudio(int) {
+}
+
+extern "C" SDL_TimerID __wrap_SDL_AddTimer(Uint32, SDL_TimerCallback cb, void *param) {
+	g_timerCb = cb;
+	g_timerParam = param;
+	return 1;
+}
+
+extern "C" SDL_bool __wrap_SDL_RemoveTimer(SDL_TimerID) {
+	g_timerCb = nullptr;
+	return SDL_TRUE;
 }

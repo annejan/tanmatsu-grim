@@ -1,0 +1,8 @@
+w1_mo_video   100 frames  median   6.00  mean  13.82  p95  26.36  max   45.71  sum   1382.4
+w2_mo_idle     60 frames  median   6.03  mean  12.38  p95  27.09  max   45.30  sum    742.9
+w3_fe_turn     60 frames  median  28.84  mean  28.80  p95  31.25  max   32.19  sum   1727.8
+w4_rf_idle     60 frames  median  34.10  mean  32.26  p95  34.75  max   48.67  sum   1935.4
+w5_load_st     13 frames  median  25.25  mean  66.82  p95 168.51  max  425.77  sum    868.7
+w6_st_idle     60 frames  median  26.00  mean  25.94  p95  26.83  max   31.33  sum   1556.6
+w7_cn_turn     60 frames  median  38.50  mean  38.56  p95  40.23  max   86.91  sum   2313.7
+w8_dd_idle     60 frames  median  49.33  mean  52.20  p95  79.79  max   88.70  sum   3131.9
