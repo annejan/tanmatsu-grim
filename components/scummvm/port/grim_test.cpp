@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// A timed run with nobody at the badge, part of the engine plugin. With a
-// file /sd/grim/test.txt on the card (main/main.c sets GRIM_TEST), the game
-// is taken to the casino and to the docks with the script lines that
-// scout/mkscript.py used on the PC, Manny turns on the spot for a while, and
-// every phase ends with a line in the log: turns of the main loop, time,
-// the worst turn, pictures shown and free PSRAM. Then the app quits to the
-// launcher.
+// The port's own keys (F2 save, F3 load, the power button to leave) and
+// their line over the picture, part of the engine plugin.
+//
+// In a build that is not a release build also a timed run with nobody at
+// the badge: with a file /sd/grim/timed.txt that starts with 1 (main/main.c
+// sets GRIM_TEST and writes 0 back), the game is taken to the casino and to
+// the docks by script lines, Manny walks left and right for a while, the
+// game is saved, loaded and left, and every phase ends with a line in the
+// log (turns of the main loop, time, the worst turn, pictures shown, free
+// PSRAM) and a picture in /sd/grim/shots.
 
 #include "common/events.h"
 #include "common/system.h"
@@ -35,6 +38,8 @@ extern const char *g_scoutNotice;
 namespace {
 
 void portKey(int key);
+
+#ifndef SCUMMVM_RELEASE // the timed run, its pictures and the profiler: not in a release build
 
 enum Act { kNone, kLua, kLeftDown, kLeftUp, kAsyncOn, kAsyncOff, kSave, kLoad, kLeave, kQuit };
 
@@ -275,9 +280,13 @@ void hook() {
     s_inHook = false;
 }
 
+#endif // SCUMMVM_RELEASE
+
 // A line over the picture for a moment (the engine draws it, patches/classic-path.patch).
 uint32 s_noticeUntil = 0;
 uint32 s_leaveUntil  = 0;
+int    s_pendingKey   = 0; // 2 or 3: a save or a load that waits for its line to be shown
+int    s_pendingTurns = 0;
 void notice(const char *text, uint32 ms) {
     Grim::g_scoutNotice = text;
     s_noticeUntil       = g_system->getMillis() + ms;
@@ -289,15 +298,36 @@ void turn() {
         Grim::g_scoutNotice = nullptr;
         s_leaveUntil        = 0;
     }
+    // A save or a load stands still for seconds: its line is on the panel
+    // first, two turns before the work starts.
+    if (s_pendingKey < 0) {
+        // The turn after the request: the engine has done it at the end of its frame.
+        if (s_pendingKey == -2)
+            notice("Saved (F3 loads it)", 2500);
+        else
+            notice("Loaded", 1500);
+        s_pendingKey = 0;
+    } else if (s_pendingKey != 0 && --s_pendingTurns <= 0) {
+        if (s_pendingKey == 2) {
+            grim_port_log("save: grim01.gsv");
+            Grim::g_grim->saveGame("grim01.gsv");
+        } else {
+            grim_port_log("load: grim01.gsv");
+            Grim::g_grim->loadGame("grim01.gsv");
+        }
+        s_pendingKey = -s_pendingKey;
+    }
+#ifndef SCUMMVM_RELEASE
     if (s_timed)
         hook();
+#endif
 }
 
 // The port's own keys. F2 and F3: one save game, written and read by the
 // engine itself at the end of its frame. 9, the power button: asks, and
 // leaves at the second press within five seconds.
 void portKey(int key) {
-    if (Grim::g_grim == nullptr)
+    if (Grim::g_grim == nullptr || s_pendingKey != 0)
         return;
     bool film = Grim::g_grim->getMode() == Grim::GrimEngine::SmushMode;
     if (key == 9) {
@@ -313,9 +343,9 @@ void portKey(int key) {
             notice("No saving during a film", 2500); // Esc skips it
             return;
         }
-        grim_port_log("save: grim01.gsv");
-        Grim::g_grim->saveGame("grim01.gsv");
-        notice("Saved (F3 loads it)", 2500);
+        notice("Saving... a few seconds", 20000);
+        s_pendingKey   = 2;
+        s_pendingTurns = 2;
     } else if (key == 3) {
         if (film) {
             notice("No loading during a film", 2500);
@@ -328,14 +358,17 @@ void portKey(int key) {
             return;
         }
         delete f;
-        grim_port_log("load: grim01.gsv");
-        Grim::g_grim->loadGame("grim01.gsv");
+        notice("Loading... a few seconds", 20000);
+        s_pendingKey   = 3;
+        s_pendingTurns = 2;
     }
 }
 
 struct Install {
     Install() {
-        s_timed             = getenv("GRIM_TEST") != nullptr;
+#ifndef SCUMMVM_RELEASE
+        s_timed = getenv("GRIM_TEST") != nullptr;
+#endif
         grim_port_loop_hook = turn;
         grim_port_key_hook  = portKey;
     }

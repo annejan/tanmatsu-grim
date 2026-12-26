@@ -405,6 +405,67 @@ error, no picture not decoded.
   runs of one binary with another heap layout do. No fault from the
   sign of `char` seen.
 
+## Round 8 on the PC (2026-12-26 evening): save time, the long turn, the release build
+
+Nothing of this round has run on the badge: build 13 (debug) and the
+release build are untested there.
+
+**Where the save's 7 to 10 s went.** On the PC the save turn is 70 M
+instructions (the Lua state 34 M, the small picture in the save 27 M):
+under a second on the badge. The file is 3.75 MB, uncompressed: the Lua
+state is 3.22 MB of it, the actors 0.43 MB. So six to nine seconds were
+the card: the engine's 64 KB pieces went through `fwrite()` from a plain
+buffer, the path the skill gives as 0.3 to 0.4 MB/s. `port/fastread.c`
+now wraps `fwrite` as it wraps `fread`: a write of 16 KB or more goes
+through the 128-byte aligned buffer with `write()`. Compression was not
+added: deflate of 3.7 MB costs the P4 more than the write saves.
+
+**Where the load's 10 to 13 s went.** The load turn is 449 M
+instructions on the PC, 4 to 5 s on the badge at the build 1 rate: the
+actors' costumes are loaded again (237 M, of which the keyframe files
+122 M, read field by field through three stream layers), the Lua state
+109 M. It is a set load with a restore on top.
+
+**The 2.0 s turn at the docks is not the worker.** About 6.2 s after
+the docks are entered the game loads 25 files from `DATA002.LAB` in
+1.9 s (a costume with its keyframes). In run 1 that fell 0.2 s into the
+walking phase with the worker, in run 2 into the standing phase before
+it (worst turn 1904 ms there). Every member opened the archive again:
+`fopen()` takes 18 to 20 ms on this card, half a second for the 25.
+
+**One change for both** (`GRIM_LABMEM`, `scout/apply-cuts15.py`): a
+member of up to 256 KB is read whole through one file handle that stays
+open for the archive used last, and handed out as a memory stream.
+On the PC, instructions for the turn: casino load 620 M to 442 M, docks
+load 465 M to 392 M, loading a save 561 M to 466 M; the pictures of
+casino and docks are as before, the heap peak 0.09 MB higher (64-bit).
+The badge also saves the `fopen()` of each member, which the PC does
+not show.
+
+**A line while it works.** F2 shows "Saving... a few seconds" and F3
+"Loading... a few seconds" two turns before the engine starts, so the
+line is on the panel while the game stands still; "Saved (F3 loads it)"
+and "Loaded" follow. No bar: the engine does the save inside one frame.
+
+**The release build** (`make build DEVICE=tanmatsu RELEASE=1`): app
+2,049,072 bytes (32 pages), plugin 3,239,648 bytes. The timed run, its
+pictures and the profiler calls are compiled out (`SCUMMVM_RELEASE` in
+`port/grim_test.cpp`, `main/main.c`); the port's keys stay. ScummVM's
+`grim-patch.lab` (9 KB, needed by the engine, not part of the game) is
+inside the app, which writes it to `/sd/grim` when it is missing.
+Staged with icons, licence and metadata in
+`out/release-0.1.0/com.annejan.grim/` (not in git); the app
+repository's validator passes on that folder. `reuse --include-submodules
+lint`: compliant. `README.md`, `CHANGELOG.md` and
+`.github/workflows/build.yml` (after tanmatsu-scummvm's and
+tanmatsu-titus's) are new.
+
+**scout/ stays.** It is the PC harness and one script for each step of
+the patch, with the study's results in `results/` and `studies/`: the
+record of how `patches/classic-path.patch` came to be and the way to
+measure a change. All under the GPL in `REUSE.toml`; `stb_image.h` is
+there for the harness only. Build logs and `__pycache__` left git.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in
@@ -521,3 +582,6 @@ for and the heap calls each frame.
 - A game whose films exist only in a codec the badge cannot decode (1080p Theora here): convert them on the player's PC with one ffmpeg command to Motion JPEG in an AVI (baseline, 4:2:0, sizes a multiple of 16) and give each picture to the P4's hardware JPEG decoder. Open the decoder before the engine starts. Look at a frame first: these films were 4:3 inside a 16:9 frame, so the asked 640x360 would have kept black sides. Source: NOTES.md round 7. Badge: not yet (PC only). Belongs: port-game, choosing and display.
 - ScummVM's MS IMA ADPCM stream, fed one AVI chunk at a time through a queuing stream, gave one sample too few for each block: 84 ms early after 170 s. Compare the mixed output with the source track by cross-correlation at several times; a shift that grows is a decoder that drops samples. Source: NOTES.md round 7. Badge: no (PC).
 - ScummVM's `Grim::SmushPlayer` deletes its second decoder in its destructor and the base class deletes `_videoDecoder` again: quitting during a film of the second kind uses freed memory (v2026.4.0, upstream with Theora too). Quit in the middle of every kind of playback under valgrind once. Source: NOTES.md round 7. Badge: no (PC).
+- A turn of seconds some time after a scene is entered, with a row of "fopen took 19 ms" for one archive in the log, is a script that loads a costume late: every member of the archive opened the file again. Keep one handle open for the archive used last and read small members whole. Source: NOTES.md round 8. Badge: seen there (the turn), fix PC only. Belongs: port-game, symptoms (slow).
+- A save game that the PC writes in under a second and the badge in 7 to 10 s: compare the PC's instruction count for the save turn with the file size first. 70 M instructions for 3.75 MB said "the card" before any badge profile. Source: NOTES.md round 8. Badge: the times; the split PC only.
+- A file the engine needs that is neither the game's nor the app's code (ScummVM's grim-patch.lab) was on the card only because a test pack put it there: a release would have failed at the first start with the owner's own copy of the game. Start once from the list of files the README names, nothing else. Source: NOTES.md round 8. Badge: no.

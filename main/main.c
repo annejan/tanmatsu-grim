@@ -154,7 +154,7 @@ static esp_err_t mount_sd_card(void) {
 static void set_engine_switches(void) {
     static const char* const on[] = {
         "GRIM_NEAREST", "GRIM_LEAN", "GRIM_ONELANG", "GRIM_FREEMOVIE", "GRIM_FLUSH", "GRIM_NOCACHE", "GRIM_ONEBM",
-        "GRIM_KEYPACK", "GRIM_TEX8",   "GRIM_DCPACK",  "GRIM_SUBTAB",    "GRIM_SAVESTREAM",
+        "GRIM_KEYPACK", "GRIM_TEX8",   "GRIM_DCPACK",  "GRIM_SUBTAB",    "GRIM_SAVESTREAM", "GRIM_LABMEM",
     };
     for (size_t i = 0; i < sizeof(on) / sizeof(on[0]); i++) {
         setenv(on[i], "1", 1);
@@ -267,7 +267,20 @@ void app_main(void) {
                       "MOVIE*.LAB\ngrim.en.tab FontsHD) to " SCUMMVM_FOLDER " on the SD card.");
         return;
     }
+    // The engine asks for ScummVM's grim-patch.lab in the game folder. It is
+    // not part of the game, so the app brings it.
+    if (!file_exists(SCUMMVM_DIR "/grim-patch.lab")) {
+        extern const uint8_t patch_start[] asm("_binary_grim_patch_lab_start");
+        extern const uint8_t patch_end[] asm("_binary_grim_patch_lab_end");
+        FILE*                out = fopen(SCUMMVM_DIR "/grim-patch.lab", "wb");
+        if (out != NULL) {
+            fwrite(patch_start, 1, (size_t)(patch_end - patch_start), out);
+            fclose(out);
+            ESP_LOGI(TAG, "Wrote grim-patch.lab to the game folder");
+        }
+    }
     set_engine_switches();
+#ifndef SCUMMVM_RELEASE
     // A timed run with nobody at the badge: components/scummvm/port/grim_test.cpp.
     // timed.txt that starts with '1' arms one run: the app writes '0' back,
     // so the next start is the game for a player (badgelink has no delete).
@@ -283,6 +296,7 @@ void app_main(void) {
             fclose(armed);
         }
     }
+#endif
     log_memory("before ScummVM");
     ESP_LOGI(TAG, "Starting ScummVM");
 #ifndef SCUMMVM_RELEASE

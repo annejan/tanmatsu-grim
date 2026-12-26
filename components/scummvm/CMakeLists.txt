@@ -494,6 +494,7 @@ target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=exit")
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_lcd_dpi_panel_register_event_callbacks")
 # Big reads from the SD card skip stdio, into an aligned buffer (port/fastread.c).
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=fread")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=fwrite")
 # "Is this file there?" from folder listings in RAM, kept read handles of
 # big files, and what empties both (port/dircache.c).
 foreach(sym access fopen fclose open unlink rename mkdir rmdir)

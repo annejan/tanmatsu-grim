@@ -78,3 +78,24 @@ path = "scout/stb_image.h"
 precedence = "override"
 SPDX-FileCopyrightText = "2017 Sean Barrett"
 SPDX-License-Identifier = "MIT OR Unlicense"
+
+# The notes, the study before the port, its measurements, the PC test
+# harness with one script for each step of the patch, and the patch itself
+# (changes to ScummVM's files, so under ScummVM's licence).
+[[annotations]]
+path = [
+    "CHANGELOG.md",
+    "NOTES.md",
+    "SCOUT.md",
+    "results/**",
+    "studies/**",
+    "scout/**",
+    "tools/**",
+    "patches/**",
+    ".github/**",
+    ".gitignore",
+    ".gitmodules",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "GPL-3.0-or-later"

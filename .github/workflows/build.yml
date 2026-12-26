@@ -1,0 +1,69 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  reuse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      # ScummVM is a submodule; REUSE.toml gives its licence.
+      - uses: fsfe/reuse-action@v6
+        with:
+          args: --include-submodules lint
+
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.2
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [tanmatsu]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          # ScummVM's configure script runs at CMake time and needs make.
+          command -v make >/dev/null || (apt-get update && apt-get install -y make)
+          # The release build, without log, crash report or other debugging
+          # aids. The engine is a plugin, and belongs to this build of the
+          # app: it goes in a zip per device, as engines/grim.plg.
+          make build DEVICE=${{ matrix.device }} RELEASE=1 IDF_PATH="$IDF_PATH" IDF_SOURCE="$IDF_PATH/export.sh"
+          cp build/${{ matrix.device }}-release/application.bin grim-${{ matrix.device }}.bin
+          mkdir engines && cp build/${{ matrix.device }}-release/plugins/*.plg engines/
+          python3 -m zipfile -c grim-${{ matrix.device }}-engines.zip engines/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: grim-${{ matrix.device }}
+          path: |
+            grim-${{ matrix.device }}.bin
+            grim-${{ matrix.device }}-engines.zip
+
+  # A tag like v0.1.0 makes a GitHub release with the app and the engines
+  # attached.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [reuse, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber grim-*.bin grim-*-engines.zip

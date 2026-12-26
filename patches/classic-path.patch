@@ -567,7 +567,7 @@ diff -ru -x obj patched.orig/engines/grim/keyframe.cpp patched/engines/grim/keyf
  	int low = 0, high = _numEntries;
 diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
 --- patched.orig/engines/grim/lab.cpp	2026-12-26 03:24:49.636232726 +0100
-+++ patched/engines/grim/lab.cpp	2026-12-26 12:03:33.185243664 +0100
++++ patched/engines/grim/lab.cpp	2026-12-26 20:54:00.687403525 +0100
 @@ -1,3 +1,7 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -576,7 +576,15 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  /* ScummVM - Graphic Adventure Engine
   *
   * ScummVM is the legal property of its developers, whose names
-@@ -72,6 +76,33 @@
+@@ -20,6 +24,7 @@
+  */
+ 
+ #include "common/file.h"
++#include "common/mutex.h"
+ #include "common/substream.h"
+ #include "common/memstream.h"
+ 
+@@ -72,6 +77,33 @@
  	return result;
  }
  
@@ -610,7 +618,7 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  void Lab::parseGrimFileTable(Common::File *file) {
  	uint32 entryCount = file->readUint32LE();
  	uint32 stringTableSize = file->readUint32LE();
-@@ -80,28 +111,41 @@
+@@ -80,28 +112,41 @@
  	file->seek(16 * (entryCount + 1));
  	file->read(stringTable, stringTableSize);
  	file->seek(16);
@@ -669,7 +677,7 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  }
  
  void Lab::parseMonkey4FileTable(Common::File *file) {
-@@ -143,43 +187,92 @@
+@@ -143,43 +188,125 @@
  	delete[] stringTable;
  }
  
@@ -738,11 +746,18 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  	return _entries[path];
  }
  
- Common::SeekableReadStream *Lab::createReadStreamForMember(const Common::Path &path) const {
+-Common::SeekableReadStream *Lab::createReadStreamForMember(const Common::Path &path) const {
 -	if (!hasFile(path))
 -		return nullptr;
--
++static bool scoutLabMem() {
++	static int on = -1;
++	if (on < 0)
++		on = getenv("GRIM_LABMEM") ? 1 : 0;
++	return on == 1;
++}
+ 
 -	LabEntryPtr i = _entries[path];
++Common::SeekableReadStream *Lab::createReadStreamForMember(const Common::Path &path) const {
 +	uint32 offset, len;
 +	if (ScoutTable *t = scoutTable(this)) {
 +		int i = t->find(scoutName(path).c_str());
@@ -757,6 +772,32 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
 +	}
  
 +	scoutOpenLog(_labFileName, path, offset, len);
++	if (!_stream && len <= 256 * 1024 && scoutLabMem()) {
++		// scout: one handle for the archive used last; other threads open members too
++		static Common::Mutex lock;
++		static Common::File *shared = nullptr;
++		static const Lab *sharedOf = nullptr;
++		Common::StackLock guard(lock);
++		if (sharedOf != this || !shared) {
++			delete shared;
++			shared = new Common::File();
++			sharedOf = this;
++			if (!shared->open(_labFileName)) {
++				delete shared;
++				shared = nullptr;
++				return nullptr;
++			}
++		}
++		byte *data = static_cast<byte *>(malloc(len ? len : 1));
++		shared->seek(offset, SEEK_SET);
++		if (!data || shared->read(data, len) != len) {
++			free(data);
++			delete shared;
++			shared = nullptr;
++			return nullptr;
++		}
++		return new Common::MemoryReadStream(data, len, DisposeAfterUse::YES);
++	}
  	if (!_stream) {
  		Common::File *file = new Common::File();
  		file->open(_labFileName);
