@@ -418,7 +418,12 @@ if(scummvm_plugins)
         add_library(svm_plugin_${name} STATIC EXCLUDE_FROM_ALL ${plugin_srcs_${name}})
         # port/grim_fastmath.h: sqrt() on the FPU. -fno-math-errno lets the
         # compiler use the instruction instead of a call.
-        set(plugin_opts "${scummvm_opts};-w;-O2;-fno-math-errno;-include;${CMAKE_CURRENT_LIST_DIR}/port/grim_fastmath.h")
+        # -fsingle-precision-constant: "0.5 * x" on a float stays float, not
+        # a call to __muldf3 for every vertex (the PC build with the same
+        # flags, scout/build-float.sh, plays the same). Jump tables for the
+        # Lua interpreter's switch: ESP-IDF turns them off for code that must
+        # run with the flash cache off, which a plugin in PSRAM never does.
+        set(plugin_opts "${scummvm_opts};-w;-O2;-fno-math-errno;-fsingle-precision-constant;-fjump-tables;-ftree-switch-conversion;-include;${CMAKE_CURRENT_LIST_DIR}/port/grim_fastmath.h")
         foreach(src ${plugin_srcs_${name}})
             if(src MATCHES "^${patched_dir}/")
                 string(REPLACE "${patched_dir}/" "" rel ${src})

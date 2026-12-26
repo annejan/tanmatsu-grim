@@ -19,4 +19,14 @@ static inline float grim_sqrtf(float x) {
     return __builtin_sqrtf(x);
 }
 #define sqrt(x) grim_sqrtf(x)
+
+// The same for the other double-precision functions that the engine and
+// TinyGL call on float values (lighting, rotations, where actors look).
+#define sin(x) sinf(x)
+#define cos(x) cosf(x)
+#define tan(x) tanf(x)
+#define asin(x) asinf(x)
+#define acos(x) acosf(x)
+#define atan2(y, x) atan2f(y, x)
+#define pow(x, y) powf(x, y)
 #endif
