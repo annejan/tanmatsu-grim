@@ -80,3 +80,17 @@ void grim_port_profile_stop(void) {
     tpk_profiler_stop(SCUMMVM_DIR "/tprofile.bin");
 #endif
 }
+
+// The engine's second thread (TinyGL's present worker, patches/classic-path.patch):
+// on core 1 beside the mixer, below it in priority, with its stack in PSRAM
+// (internal RAM has 46 KB left).
+#include "esp_pthread.h"
+void grim_port_worker_begin(void) {
+    esp_pthread_cfg_t cfg = esp_pthread_get_default_config();
+    cfg.stack_size = 48 * 1024;
+    cfg.prio = 5;
+    cfg.pin_to_core = 1;
+    cfg.thread_name = "grim-draw";
+    cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    esp_pthread_set_cfg(&cfg);
+}

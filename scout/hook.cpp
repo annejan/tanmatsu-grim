@@ -15,6 +15,7 @@
 //   thread ran in user space (perf_event_open), every tenth frame the bytes
 //   of heap in use (mallinfo2), and the marks.
 #define FORBIDDEN_SYMBOL_ALLOW_ALL
+#include <pthread.h>
 #include <SDL.h>
 #include <linux/perf_event.h>
 #include <sys/ioctl.h>
@@ -48,7 +49,7 @@ void *__libc_calloc(size_t, size_t);
 void *__libc_realloc(void *, size_t);
 void *__libc_memalign(size_t, size_t);
 }
-namespace TinyGL { uint32 scoutDrawCallPeak(); void getSurfaceRef(Graphics::Surface &surface); }
+namespace TinyGL { uint32 scoutDrawCallPeak(); void getSurfaceRef(Graphics::Surface &surface); void scoutJoin(); }
 static size_t g_heapCur, g_heapPeak, g_heapBlocks;
 // Blocks asked for by SDL itself (its surfaces and tables) are counted apart: the badge has no SDL.
 // A call counts as SDL's when its return address lies in a libSDL mapping.
@@ -245,6 +246,7 @@ long g_frame = 0;
 Uint32 g_now = 1000;
 unsigned g_calls = 0;
 unsigned g_step = 66;
+pthread_t g_mainThread = pthread_self();
 FILE *g_log = nullptr;
 int g_perf = -1;
 long long g_lastCount = 0;
@@ -424,6 +426,8 @@ void endOfFrame() {
 } // namespace
 
 extern "C" int __wrap_SDL_PollEvent(SDL_Event *ev) {
+	TinyGL::scoutJoin(); // the picture of the last frame is complete before a script line looks at it
+
 	if (!g_init)
 		init();
 	if (!g_pending.empty()) {
@@ -440,13 +444,16 @@ extern "C" int __wrap_SDL_PollEvent(SDL_Event *ev) {
 
 extern "C" Uint32 __wrap_SDL_GetTicks(void) {
 	// A loop that waits for the clock without polling events still ends.
-	if (++g_calls % 2000 == 0)
+	// Only the engine's thread moves the clock: a run with the picture on a second thread
+	// (GRIM_ASYNC) then sees the same times as a run without.
+	if (pthread_equal(pthread_self(), g_mainThread) && ++g_calls % 2000 == 0)
 		g_now++;
 	return g_now;
 }
 
 extern "C" void __wrap_SDL_Delay(Uint32 ms) {
-	g_now += ms;
+	if (pthread_equal(pthread_self(), g_mainThread))
+		g_now += ms;
 }
 
 extern "C" int __wrap_SDL_OpenAudio(SDL_AudioSpec *desired, SDL_AudioSpec *obtained) {

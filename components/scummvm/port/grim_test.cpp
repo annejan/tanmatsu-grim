@@ -17,9 +17,13 @@
 #include <stdlib.h>
 #include "grim_port.h"
 
+namespace TinyGL {
+void scoutAsyncSet(int on);
+}
+
 namespace {
 
-enum Act { kNone, kLua, kLeftDown, kLeftUp, kQuit };
+enum Act { kNone, kLua, kLeftDown, kLeftUp, kAsyncOn, kAsyncOff, kQuit };
 
 struct Phase {
     const char *name;
@@ -33,11 +37,14 @@ struct Phase {
 const Phase kPhases[] = {
     {"office", 15000, kNone, nullptr},
     {"load_dd", 3000, kLua, "start_script(function() dd:switch_to_set() manny:put_in_set(dd) manny:setpos(0,0,0) end)"},
-    {"idle_dd", 12000, kNone, nullptr},
+    {"idle_dd", 10000, kNone, nullptr},
     {"turn_dd", 6000, kLeftDown, nullptr},
-    {"still_dd", 4000, kLeftUp, nullptr},
+    {"idle_dd_2t", 10000, kAsyncOn, nullptr}, // the picture on the second core
+    {"turn_dd_2t", 6000, kLeftDown, nullptr},
     {"load_cn", 3000, kLua, "start_script(function() cn:switch_to_set() manny:put_in_set(cn) manny:setpos(0,0,0) end)"},
-    {"idle_cn", 12000, kNone, nullptr},
+    {"idle_cn_2t", 10000, kLeftUp, nullptr},
+    {"turn_cn_2t", 6000, kLeftDown, nullptr},
+    {"idle_cn", 10000, kAsyncOff, nullptr},
     {"turn_cn", 6000, kLeftDown, nullptr},
     {"end", 0, kQuit, nullptr},
 };
@@ -76,6 +83,11 @@ void begin(int phase, int64_t now) {
         break;
     case kLeftUp:
         key(false);
+        break;
+    case kAsyncOn:
+    case kAsyncOff:
+        key(false);
+        TinyGL::scoutAsyncSet(p.act == kAsyncOn ? 1 : 0);
         break;
     case kQuit: {
         char line[200];
