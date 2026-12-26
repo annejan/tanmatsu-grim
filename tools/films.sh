@@ -8,8 +8,8 @@
 #
 # <game folder> is the one that holds MoviesHD/ (48 .ogv films, 1080p Theora).
 # The output is one .avi for each film: copy them to /sd/grim/films/ on the card.
-#   small (default): 320x240, the size the badge draws the game at; about 0.4 GB in all
-#   large:           640x480; about 0.9 GB in all, and the port halves each picture again
+#   small (default): 320x240, the size the badge draws the game at; 0.49 GB in all
+#   large:           640x480; 1.04 GB in all, and the port halves each picture again
 # language: eng (default), spa, fre, ger, ita or por: the film's speech.
 #
 # The films' picture is 4:3 in the middle of a 16:9 frame, so the sides are cut off.

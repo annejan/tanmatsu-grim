@@ -253,6 +253,107 @@ DETECT=<folder>` links the port's detection table: without it a pack
 is "Couldn't identify game" and the run shows the launcher (and my first
 comparison of pack against full game compared nothing).
 
+## Round 7 on the PC (2026-12-26 late afternoon): cutscenes, a way out, build 11
+
+**Cutscenes play, on the PC.** The classic path has no full-screen film:
+the Remastered edition holds them only as `MoviesHD/*.ogv`, 48 files of
+1080p Theora, 1532 MB. Two sibling ports have films of their own formats
+(DevilutionX, Fallout); none decodes Theora, and the skill names
+nullislandspace/tanmatsu-videoplayer for the rule: H.264 in software is
+about 100 ms a frame, Motion JPEG through the P4's hardware decoder is
+fast at 5 to 10 times the file size. So:
+
+- `tools/films.sh <game folder> <output folder> [small|large] [language]`
+  makes one `.avi` for each film with ffmpeg, from the player's own copy:
+  Motion JPEG (baseline, 4:2:0, standard Huffman tables), 15 pictures a
+  second, IMA ADPCM sound at 22050 Hz mono in the chosen language. The
+  films' picture is 4:3 in the middle of the 16:9 frame (black sides), so
+  it is cut to 1440x1080 and scaled to 320x240 (small) or 640x480
+  (large). Not 640x360 or 400x225: those would keep the black sides, and
+  the hardware decoder wants multiples of 16. The files go to
+  `/sd/grim/films/`. We ship no film.
+- The engine's SMUSH player, when the `.snm` is not there, opens
+  `films/<name>.avi` with a `FilmDecoder` (in the patch, from
+  `scout/film.inc.cpp`): it reads the file chunk after chunk, keeps four
+  pictures ahead so that their sound is queued first, decodes the ADPCM
+  itself and hands each JPEG to `grim_port_jpeg()`. On the badge that is
+  `jpeg_decoder_process()` (`port/grim_port.c`; the decoder is opened
+  before ScummVM starts, while there is internal memory, as
+  tanmatsu-kingdoms found); in the PC harness it is stb_image. A 320x240
+  film is at the render's size already (GRIM_DIV=2) and is not halved; a
+  640x480 one is halved like every other picture.
+- Measured on the PC (`scummvm-float`, the badge's switches): a new game
+  shows the logos, the whole intro with its subtitles, and then the
+  office (pictures at frames 20, 140, 1500, 3400 looked at). All 2813
+  pictures of the intro were decoded. The mixed sound against the film's
+  own track: correlation 0.98 to 0.99 at 10, 60, 120 and 180 s, the same
+  shift of 1729 or 1730 samples at each, so no drift. ScummVM's own MS
+  IMA decoder gave one sample too few for each block (84 ms early after
+  170 s), which is why the film player decodes the sound itself. Escape
+  skips a film. A film started by script from the office returns to the
+  office.
+
+| All 48 films (51.4 minutes) | small, 320x240, q 5 | large, 640x480, q 7 |
+|---|---|---|
+| Size on the card | 492,535,402 bytes | 1,035,250,600 bytes |
+| Mean read rate, sound included | 156 KB/s | 328 KB/s |
+| Busiest second of pictures | 332 KB (`yr2intro`) | not measured |
+| Largest picture | 23.6 KB | not measured |
+| Largest file | `credits.avi`, 92.9 MB | `credits`, 201.9 MB |
+| Time to make them, one core | 7 min 47 s | 5 min 24 s (measured as a size only) |
+
+- Cost, estimated for the badge, not measured there: besides the decode,
+  a film frame costs the engine 0.61 M instructions for the upload and
+  blit (`updateDisplayScene`) and about 0.3 M for the flip without the PC
+  backend's own part, 0.12 M for Lua and 0.13 M for the mixer: 1.2 to
+  1.7 M a frame, 15 to 20 ms at build 1's 12.2 ms a million. The hardware
+  decoder took 0.95 ms for 256x256 in the skill's table. The budget at 15
+  pictures a second is 66 ms.
+- Memory: the heap did not move during the intro on the PC (21.29 to
+  21.37 MB, 64-bit, from the first to the last picture). By its parts a
+  small film holds 154 KB for the decoded picture, the same again for
+  the engine's copy and for the blit image, at most four JPEGs (under
+  100 KB) and a second of sound: under 0.6 MB. The scene does not have
+  to be freed first. A large film: 614 KB for each of the first two.
+- Not known before a badge run: the colour order of the hardware
+  decoder's RGB565 (set to BGR as tanmatsu-kingdoms has it), whether the
+  timer task's 8 KB stack is enough for the call (the SMUSH decoder runs
+  there too), the real time for each picture (the app logs "film: N
+  pictures, U us each, worst W us" at the end of each film).
+
+**Leaving during a film crashed, upstream too.** `~SmushPlayer` deleted
+the second decoder and `~MoviePlayer` then closed and deleted
+`_videoDecoder`, which was the same object while a film played. Found by
+valgrind on the PC when the script quit in the intro. The patched copy
+deletes the decoder that is not the current one.
+
+**A way out and the port's keys.** The game's own menu needs the
+remaster's overlay pictures, so F1 and `q` do nothing. As the sibling
+ports do (OpenTTD, Ultima VII, RollerCoaster Tycoon 2): the power button
+asks, and a second press within five seconds leaves. The question is one
+line over the picture ("Leave? Power button again"), drawn by the
+renderer's built-in font from a text that the port sets (`g_scoutNotice`
+in the patch); F2 answers "Saved (F3 loads it)", F3 "No save yet" when
+there is none. F2 and F3 do nothing during a film and say so. Leaving
+goes through the engine's `quitGame()`; should the engine not come to
+its end, the app restarts to the launcher four seconds after the second
+press. The start screen now lists the keys: arrows, Shift, Enter, E, P,
+I, Esc, the full stop, F2, F3 and the power button. On the PC the line,
+its removal and the quit were tested by script (`notice`, `leave`); the
+power button itself is for the badge.
+
+**Build 11** (`out/build11/`, 761a07f and the commit after it): app
+2,273,968 bytes (35 pages of 64 KB, 26 KB more than build 10), plugin
+3,256,336 bytes of 3,538,944. The timed run ends with three more phases:
+`f2_save` (the worst turn is the time of the save), `f3_load`, and
+`leave` (the power button's path twice; the app is back in the launcher
+before "GRIMTEST end" can appear). Two short films for the badge slot
+are in `~/scout-data/sdcard/grim-films-test/` (`logos.avi`
+0.86 MB, and the first 20 s of the intro, 2.56 MB): the game's own start
+plays both. The whole small set is listed in
+`~/scout-data/sdcard/MANIFEST-grim-films.txt` for the card
+session.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in
@@ -366,3 +467,6 @@ for and the heap calls each frame.
 - Check that sound effects and speech are really heard, by the length of a played line, not by "the mixer is busy": music hid that every WAV ended after 26 bytes. Source: the same. Badge: yes (the owner heard music only).
 - A scripted jump at a fixed time after start can land inside the game's own start sequence on the badge, where loading takes longer: wait for a state (the start set, the player's actor), not for seconds. Source: build 8 against build 10. Badge: yes.
 - badgelink has no delete: a marker file that changes the app's behaviour must be one the app can disarm itself (a first byte it rewrites). Source: `timed.txt`. Badge: no.
+- A game whose films exist only in a codec the badge cannot decode (1080p Theora here): convert them on the player's PC with one ffmpeg command to Motion JPEG in an AVI (baseline, 4:2:0, sizes a multiple of 16) and give each picture to the P4's hardware JPEG decoder. Open the decoder before the engine starts. Look at a frame first: these films were 4:3 inside a 16:9 frame, so the asked 640x360 would have kept black sides. Source: NOTES.md round 7. Badge: not yet (PC only). Belongs: port-game, choosing and display.
+- ScummVM's MS IMA ADPCM stream, fed one AVI chunk at a time through a queuing stream, gave one sample too few for each block: 84 ms early after 170 s. Compare the mixed output with the source track by cross-correlation at several times; a shift that grows is a decoder that drops samples. Source: NOTES.md round 7. Badge: no (PC).
+- ScummVM's `Grim::SmushPlayer` deletes its second decoder in its destructor and the base class deletes `_videoDecoder` again: quitting during a film of the second kind uses freed memory (v2026.4.0, upstream with Theora too). Quit in the middle of every kind of playback under valgrind once. Source: NOTES.md round 7. Badge: no (PC).

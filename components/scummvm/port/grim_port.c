@@ -175,10 +175,9 @@ void grim_port_jpeg_close(void) {
     s_jpeg_out  = NULL;
     s_jpeg_room = 0;
     if (s_jpeg_count != 0 || s_jpeg_failed != 0) {
-        char line[160];
-        snprintf(line, sizeof(line), "film: %u pictures, %u us each, worst %u us, %u not decoded", (unsigned)s_jpeg_count,
+        // No write to the card here: this can be ScummVM's timer task, with a stack of 8 KB.
+        ESP_LOGI(TAG, "film: %u pictures, %u us each, worst %u us, %u not decoded", (unsigned)s_jpeg_count,
                  (unsigned)(s_jpeg_count ? s_jpeg_us / s_jpeg_count : 0), (unsigned)s_jpeg_worst, (unsigned)s_jpeg_failed);
-        grim_port_log(line);
     }
     s_jpeg_count = s_jpeg_us = s_jpeg_worst = s_jpeg_failed = 0;
 }
