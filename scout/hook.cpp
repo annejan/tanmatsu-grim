@@ -34,6 +34,7 @@
 #include "graphics/surface.h"
 #include "engines/grim/grim.h"
 #include "engines/grim/actor.h"
+#include "engines/grim/set.h"
 #include "engines/engine.h"
 #include "common/error.h"
 
@@ -393,9 +394,9 @@ void endOfFrame() {
 			// where the player's actor is and where it looks, with the game's clock
 			Grim::Actor *act = Grim::g_grim ? Grim::g_grim->getSelectedActor() : nullptr;
 			if (act && g_log)
-				fprintf(g_log, "pos %ld ms %u x %.4f y %.4f z %.4f yaw %.2f talking %d %s\n", g_frame, (unsigned)g_system->getMillis(),
+				fprintf(g_log, "pos %ld ms %u x %.4f y %.4f z %.4f yaw %.2f talking %d %s set %s\n", g_frame, (unsigned)g_system->getMillis(),
 				        act->getPos().x(), act->getPos().y(), act->getPos().z(), act->getYaw().getDegrees(),
-				        (int)act->isTalking(), l.arg.c_str());
+				        (int)act->isTalking(), l.arg.c_str(), Grim::g_grim->getCurrSet() ? Grim::g_grim->getCurrSet()->getName().c_str() : "none");
 		} else if (l.cmd == "lua") {
 			if (Grim::g_grim)
 				Grim::g_grim->debugLua(Common::String(l.arg.c_str()));
