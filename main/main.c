@@ -260,9 +260,19 @@ void app_main(void) {
     }
     set_engine_switches();
     // A timed run with nobody at the badge: components/scummvm/port/grim_test.cpp.
-    if (file_exists(SCUMMVM_DIR "/test.txt")) {
-        ESP_LOGI(TAG, "test.txt on the card: timed run");
-        setenv("GRIM_TEST", "1", 1);
+    // timed.txt that starts with '1' arms one run: the app writes '0' back,
+    // so the next start is the game for a player (badgelink has no delete).
+    {
+        FILE* armed = fopen(SCUMMVM_DIR "/timed.txt", "r+");
+        if (armed != NULL) {
+            if (fgetc(armed) == '1') {
+                ESP_LOGI(TAG, "timed.txt on the card says 1: timed run");
+                setenv("GRIM_TEST", "1", 1);
+                rewind(armed);
+                fputc('0', armed);
+            }
+            fclose(armed);
+        }
     }
     log_memory("before ScummVM");
     ESP_LOGI(TAG, "Starting ScummVM");
