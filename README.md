@@ -34,8 +34,10 @@ without running it, and the folder is `data/noarch/game/bin`. Copy these to
 | `/grim/CREDITS.LAB`, `/grim/grim.en.tab` | credits, texts |
 | `/grim/FontsHD/` | the fonts |
 
-`commentary.lab`, the other `grim.*.tab` files, `MoviesHD` and the rest of
-the folder are not needed. When a file is missing the app says so: an
+`commentary.lab` (the developers' commentary, 123 MB) is optional: the app
+does not play it. A build before 2026-12-27 stopped at its start without
+that file. The other `grim.*.tab` files, `MoviesHD` and the rest of the
+folder are not needed. When a file is missing the app says so: an
 error stops the game with the engine's own text on the panel, and that text
 is also written to `/grim/error.txt`. On Linux:
 
@@ -85,9 +87,9 @@ one `NAME=value` on a line:
 | Key | Does |
 |---|---|
 | Arrows | walk; with Shift: run |
-| Enter | use, talk |
-| E | look at |
-| P | pick up, put away |
+| Enter, or the left space key | use, talk |
+| E, or the middle space key | look at |
+| P, or the right space key | pick up, put away |
 | I | inventory |
 | Esc | skip a film |
 | . | skip a line of speech |
@@ -154,6 +156,10 @@ After Leave, the next start asks: Continue, or New game. The options are
 kept on the card in `/grim/scummvm.ini`, the saves in `/grim/saves`. During
 a film there is no saving or loading: the menu then has no such rows.
 
+A message box of the game itself (a question with Yes and No) is shown on
+the same kind of screen: Left and Right change the answer, Enter gives it.
+The game's note that it does not save by itself is left out: Leave saves.
+
 The game's own menu is not there: the Remastered edition draws it with
 pictures this app leaves out. This menu takes its place.
 The four slots are `/grim/saves/grim01.gsv` to `grim04.gsv`, each with a small
@@ -174,16 +180,19 @@ memory. It tells that a start worked when nobody looked at the panel.
 - A USB mouse and a USB gamepad work, but were not yet tried on a badge.
 - Escape from Monkey Island (the same engine) does not fit in memory.
 
-## Not tried by hand
+## What was tried
 
-Scripts pressed the keys in every test so far. Nobody has yet:
+On 2026-12-27 the owner played the start of the game by hand on the badge,
+with the badge's keys and with a USB gamepad: walking, the menu, saving and
+loading, and both picture settings. Scripts did the rest: every set of the
+game was entered once on a PC and the main keys pressed there.
 
-- played with the real keys, or pressed F2, F3 or the power button;
-- judged the speech, its timing against the lips, or the subtitles at
-  320x240;
-- played past Manny's office: the whole game was never on the badge, and 46
-  of the 48 cutscenes never played there;
-- installed the app from the launcher.
+Not tried:
+
+- the game played to its end, on the badge or on a PC;
+- a USB mouse on the badge (by script on the PC only);
+- the 640x480 films on the badge;
+- an install from the launcher's app list.
 
 ## Install
 

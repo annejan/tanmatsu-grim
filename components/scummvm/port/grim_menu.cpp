@@ -27,6 +27,7 @@
 #include "engines/grim/registry.h"
 #include "engines/grim/set.h"
 #include "engines/grim/lua/lua.h"
+#include "engines/grim/textobject.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -731,23 +732,110 @@ void startUp() {
 // The Remastered edition's own message boxes (query_menu:show_modal) are laid out for 1080
 // lines with pictures this app leaves out: all one saw was the word "Warning" across the
 // screen. The one box the game shows by itself is in the hallway, the first time: "This game
-// does not automatically save." Its flag is set here, twice a second (a load brings the saved
-// value back), so it never comes. Should another box come up, a line says how to close it.
+// does not automatically save." This port saves at Leave, so that box is not shown: its flag
+// is set here, twice a second (a load brings the saved value back). Any other box is shown
+// on the port's own screen: the texts the game put up, from top to bottom, in letters one
+// can read. The game keeps the keys: Enter answers, Left and Right change the answer.
+bool s_modal;
+
 void modalTurn() {
 	using namespace Grim;
 	static uint32 next = 0;
 	const uint32 now = g_system->getMillis();
 	if ((int32)(now - next) < 0)
 		return;
-	next = now + 500;
+	next = now + 250;
 	g_grim->debugLua("if ha then ha.has_shown_warning = TRUE end scoutr = query_menu and query_menu.active");
 	lua_beginblock();
 	const bool box = !lua_isnil(lua_getglobal("scoutr"));
 	lua_pushnil();
 	lua_setglobal("scoutr");
 	lua_endblock();
-	if (box)
-		notice("Enter closes this message", 1500);
+	if (s_page != kClosed) {
+		s_modal = false; // the port's menu has the screen, and frees it
+		return;
+	}
+	if (!box) {
+		if (s_modal) {
+			s_modal = false;
+			grim_port_cover(nullptr, 0, 0);
+			free(s_px);
+			s_px = nullptr;
+		}
+		return;
+	}
+	// The game's texts, in the order of their place on the screen.
+	const TextObject *list[12];
+	int count = 0;
+	for (TextObject *t : TextObject::getPool()) {
+		if (t->getNumLines() <= 0 || t->getLines() == nullptr)
+			continue;
+		int at = count < 12 ? count++ : 11;
+		for (; at > 0 && list[at - 1]->getY() > t->getY(); at--)
+			list[at] = list[at - 1];
+		list[at] = t;
+	}
+	// A hash of what is shown: drawn again only when it changes (the chosen answer has
+	// another colour).
+	uint32 hash = count;
+	for (int i = 0; i < count; i++) {
+		hash = hash * 31 + list[i]->getFGColor().toEncodedValue();
+		for (int l = 0; l < list[i]->getNumLines(); l++)
+			hash = hash * 31 + list[i]->getLines()[l].hash();
+	}
+	static uint32 shown = 0;
+	if (s_modal && hash == shown)
+		return;
+	shown = hash;
+	if (s_px == nullptr)
+		s_px = (uint16_t *)malloc(PORT_SCREEN_W * PORT_SCREEN_H * sizeof(uint16_t));
+	if (s_px == nullptr)
+		return;
+	s_modal = true;
+	// The colour most texts have is the plain one; a text in another colour is the answer
+	// that Enter gives.
+	uint32 plain = 0;
+	int most = 0;
+	for (int i = 1; i < count; i++) {
+		int same = 0;
+		for (int k = 1; k < count; k++)
+			same += list[k]->getFGColor().toEncodedValue() == list[i]->getFGColor().toEncodedValue();
+		if (same > most) {
+			most = same;
+			plain = list[i]->getFGColor().toEncodedValue();
+		}
+	}
+	port_screen_begin(s_px, kApp, count > 0 ? list[0]->getLines()[0].c_str() : "Message", nullptr);
+	int y = PORT_TOP + 6;
+	for (int i = 1; i < count; i++) {
+		const bool chosen = count > 3 && list[i]->getFGColor().toEncodedValue() != plain;
+		{
+			// one text again, folded at 60 letters: the game folded it for its own width
+			Common::String text;
+			for (int l = 0; l < list[i]->getNumLines(); l++)
+				text += (l ? " " : "") + list[i]->getLines()[l];
+			while (!text.empty() && y < PORT_FOOT - PORT_SMALL_ROW) {
+				uint cut = text.size();
+				if (cut > 60) {
+					cut = 60;
+					while (cut > 30 && text[cut] != ' ')
+						cut--;
+				}
+				Common::String part(text.c_str(), cut);
+				if (chosen)
+					port_rect(s_px, PORT_BAR, 0, y - 4, PORT_SCREEN_W, PORT_SMALL_ROW);
+				port_text(s_px, PORT_WHITE, PORT_SMALL, PORT_LEFT, y, part.c_str());
+				y += PORT_SMALL_ROW;
+				while (cut < text.size() && text[cut] == ' ')
+					cut++;
+				text = Common::String(text.c_str() + cut);
+			}
+		}
+		y += PORT_SMALL_ROW / 2;
+	}
+	port_screen_foot(s_px, count > 3 ? "Left, Right: the other answer    Enter: choose" : "Enter: go on");
+	grim_port_cover(s_px, PORT_SCREEN_W, PORT_SCREEN_H);
+	g_system->updateScreen();
 }
 
 bool menuTurn() {
