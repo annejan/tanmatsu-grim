@@ -177,14 +177,17 @@ void TanmatsuEvents::pumpKeyboard() {
                 const bool down = in.args_navigation.state;
                 _modifiers      = modifiers_of(in.args_navigation.modifiers);
                 switch (in.args_navigation.key) {
+                    // Grim Fandango: the three space keys are the three verbs, under the thumb
+                    // of the hand that is not on the arrows: use, look at, pick up. (They were
+                    // the mouse buttons, which walk Manny to a pointer nobody sees.)
                     case BSP_INPUT_NAVIGATION_KEY_SPACE_L:
-                        queueButton(down ? Common::EVENT_LBUTTONDOWN : Common::EVENT_LBUTTONUP);
-                        break;
-                    case BSP_INPUT_NAVIGATION_KEY_SPACE_R:
-                        queueButton(down ? Common::EVENT_RBUTTONDOWN : Common::EVENT_RBUTTONUP);
+                        queueKey(down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, Common::KEYCODE_RETURN, Common::ASCII_RETURN);
                         break;
                     case BSP_INPUT_NAVIGATION_KEY_SPACE_M:
-                        queueKey(down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, Common::KEYCODE_SPACE, ' ');
+                        queueKey(down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, Common::KEYCODE_e, 'e');
+                        break;
+                    case BSP_INPUT_NAVIGATION_KEY_SPACE_R:
+                        queueKey(down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, Common::KEYCODE_p, 'p');
                         break;
                     case BSP_INPUT_NAVIGATION_KEY_VOLUME_UP:
                         if (down) audio_set_volume(audio_get_volume() + 5);

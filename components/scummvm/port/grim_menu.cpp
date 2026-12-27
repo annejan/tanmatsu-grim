@@ -728,10 +728,33 @@ void startUp() {
 
 // Once per turn of the engine's main loop, at its top. True: the menu is open, and the
 // engine goes round without playing or drawing.
+// The Remastered edition's own message boxes (query_menu:show_modal) are laid out for 1080
+// lines with pictures this app leaves out: all one saw was the word "Warning" across the
+// screen. The one box the game shows by itself is in the hallway, the first time: "This game
+// does not automatically save." Its flag is set here, twice a second (a load brings the saved
+// value back), so it never comes. Should another box come up, a line says how to close it.
+void modalTurn() {
+	using namespace Grim;
+	static uint32 next = 0;
+	const uint32 now = g_system->getMillis();
+	if ((int32)(now - next) < 0)
+		return;
+	next = now + 500;
+	g_grim->debugLua("if ha then ha.has_shown_warning = TRUE end scoutr = query_menu and query_menu.active");
+	lua_beginblock();
+	const bool box = !lua_isnil(lua_getglobal("scoutr"));
+	lua_pushnil();
+	lua_setglobal("scoutr");
+	lua_endblock();
+	if (box)
+		notice("Enter closes this message", 1500);
+}
+
 bool menuTurn() {
 	if (g_grim == nullptr)
 		return false;
 	busyTurn();
+	modalTurn();
 	if (!s_started) {
 		s_started = true;
 		startUp();

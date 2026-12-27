@@ -105,6 +105,9 @@ static const char* app_sha256() {
     return sha;
 }
 
+// The last engine file that was refused because it belongs to another build of the app.
+static char s_other_build[160];
+
 // Reads the head of a plugin file and checks that it is a plugin of this
 // app. Leaves the file at its start.
 static bool read_head(FILE* f, const char* path, svm_plugin_head_t* head) {
@@ -121,6 +124,7 @@ static bool read_head(FILE* f, const char* path, svm_plugin_head_t* head) {
     if (strcmp(head->app_elf_sha256, app_sha256()) != 0) {
         ESP_LOGW(TAG, "%s: made for another build of ScummVM (%.16s, this app is %.16s)", path,
                  head->app_elf_sha256, app_sha256());
+        snprintf(s_other_build, sizeof(s_other_build), "%s", path);
         return false;
     }
     if (head->link_address != (uint32_t)scummvm_plugin_area) {
@@ -328,6 +332,24 @@ class TanmatsuPluginProvider : public FilePluginProvider {
         delete job;
         if (list.empty()) {
             ESP_LOGW(TAG, "no engine plugins of this build next to the app or in %s/engines", SCUMMVM_DIR);
+            // Nothing can start: say which of the two files is wrong and what to do, in place
+            // of ScummVM's "Could not find suitable engine plugin".
+            static char text[420];
+            if (s_other_build[0] != 0) {
+                snprintf(text, sizeof(text),
+                         "The app and its engine file are not of the same build.\n\n"
+                         "%s\nbelongs to another version of the app.\n\n"
+                         "Copy grim.plg of the same download as the app to\n"
+                         "%s/engines on the SD card, or install the app again.",
+                         s_other_build, SCUMMVM_FOLDER);
+            } else {
+                snprintf(text, sizeof(text),
+                         "The engine file is missing.\n\n"
+                         "Copy grim.plg of the same download as the app to\n"
+                         "%s/engines on the SD card, or install the app again.",
+                         SCUMMVM_FOLDER);
+            }
+            scummvm_tanmatsu_fatal(text);
         }
         return list;
     }

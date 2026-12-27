@@ -2133,6 +2133,20 @@ diff -ru -x obj patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/m
  #endif
  	} else {
  		_videoDecoder = _smushDecoder;
+diff -ru -x obj patched.orig/engines/grim/remastered/commentary.cpp patched/engines/grim/remastered/commentary.cpp
+--- patched.orig/engines/grim/remastered/commentary.cpp	2026-12-27 17:25:20.075535790 +0100
++++ patched/engines/grim/remastered/commentary.cpp	2026-12-27 17:25:20.075664944 +0100
+@@ -88,7 +88,9 @@
+ 	Common::String defFilename = "commentary_def.txt";
+ 	Common::SeekableReadStream *f = g_resourceloader->openNewStreamFile(defFilename);
+ 	if (!f) {
+-		error("Commentary::loadCommentary: Unable to find commentary definition (%s)", defFilename.c_str());
++		// scout: was error(). The file is in commentary.lab (123 MB), which the game does not
++		// need otherwise: without it there is no developers' commentary, and the game runs.
++		warning("Commentary::loadCommentary: Unable to find commentary definition (%s)", defFilename.c_str());
+ 		return;
+ 	}
+ 	TextSplitter ts(defFilename, f);
 diff -ru -x obj patched.orig/engines/grim/remastered/lua_remastered.cpp patched/engines/grim/remastered/lua_remastered.cpp
 --- patched.orig/engines/grim/remastered/lua_remastered.cpp	2026-12-27 04:36:14.514418710 +0100
 +++ patched/engines/grim/remastered/lua_remastered.cpp	2026-12-27 04:40:14.447548056 +0100

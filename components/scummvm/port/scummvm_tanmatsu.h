@@ -23,6 +23,9 @@ typedef void (*scummvm_fatal_fn)(const char* message);
 /// included) and returns. When ScummVM ends, the badge goes back to the
 /// launcher.
 void scummvm_tanmatsu_start(int argc, const char* const* argv, scummvm_fatal_fn fatal);
+/// Shows a message with the app's own screen, waits for a key and goes back to the launcher.
+/// For a stop that ScummVM would report with words that do not help.
+void scummvm_tanmatsu_fatal(const char* message);
 
 /// Called once, the first time ScummVM saves scummvm.ini over an existing
 /// one. With --add that is right after the search for games: main/main.c then

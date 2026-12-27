@@ -94,6 +94,8 @@ int s_dir = -1; // 0 left, 1 right, -1 no key down
 int64_t s_dirSince;
 const Common::KeyCode kDir[2] = {Common::KEYCODE_LEFT, Common::KEYCODE_RIGHT};
 
+bool s_scriptOn;
+
 void walkStep(int64_t now) {
     if (!s_walk) {
         if (s_dir >= 0)
@@ -194,6 +196,77 @@ void shot(const char *name) {
 }
 uint32 s_filmShotAt = 0;
 
+// A run by a script from the card, as the PC harness has it: /sd/grim/script.txt with lines
+//   <ms> key <ScummVM key code> down|up     (273 up, 274 down, 275 right, 276 left, 27 Esc, 13 Enter)
+//   <ms> lua <text>      <ms> port <n> (Grim::portKey)      <ms> pos <label>      <ms> shot <name>
+//   <ms> leave
+// The time counts from the end of the first phase (Manny in his office for five seconds).
+// "pos" writes a line GRIMSCRIPT with Manny's place, direction, set and camera to the log.
+struct ScriptLine {
+    uint32 ms;
+    char   cmd[8];
+    char   arg[200];
+};
+ScriptLine *s_script;
+int         s_scriptCount, s_scriptAt;
+int64_t     s_scriptStart;
+
+void scriptLoad() {
+    FILE *f = fopen("/sd/grim/script.txt", "r");
+    if (f == nullptr)
+        return;
+    s_script = (ScriptLine *)calloc(200, sizeof(ScriptLine));
+    char line[240];
+    while (s_script != nullptr && s_scriptCount < 200 && fgets(line, sizeof(line), f) != nullptr) {
+        ScriptLine &l = s_script[s_scriptCount];
+        unsigned ms = 0;
+        l.arg[0] = 0;
+        if (sscanf(line, "%u %7s %199[^\r\n]", &ms, l.cmd, l.arg) >= 2) {
+            l.ms = ms;
+            s_scriptCount++;
+        }
+    }
+    fclose(f);
+    char text[80];
+    snprintf(text, sizeof(text), "GRIMSCRIPT: %d lines from /sd/grim/script.txt", s_scriptCount);
+    grim_port_log(text);
+}
+
+void scriptTurn(int64_t now) {
+    const uint32 ms = (uint32)((now - s_scriptStart) / 1000);
+    while (s_scriptAt < s_scriptCount && s_script[s_scriptAt].ms <= ms) {
+        const ScriptLine &l = s_script[s_scriptAt++];
+        char text[400];
+        if (!strcmp(l.cmd, "key")) {
+            int code = 0;
+            char how[8] = "";
+            sscanf(l.arg, "%d %7s", &code, how);
+            key((Common::KeyCode)code, !strcmp(how, "down"));
+        } else if (!strcmp(l.cmd, "lua")) {
+            Grim::g_grim->debugLua(l.arg);
+        } else if (!strcmp(l.cmd, "port")) {
+            Grim::portKey(atoi(l.arg));
+        } else if (!strcmp(l.cmd, "shot")) {
+            shot(l.arg);
+        } else if (!strcmp(l.cmd, "pos")) {
+            Grim::Actor *a = Grim::g_grim->getSelectedActor();
+            Grim::Set *set = Grim::g_grim->getCurrSet();
+            const Math::Vector3d at = a != nullptr ? a->getPos() : Math::Vector3d();
+            snprintf(text, sizeof(text),
+                     "GRIMSCRIPT pos %s: %u ms, x %d y %d z %d mm, yaw %d, set %s camera %d, mode %d, menu %d, "
+                     "pictures %u, psram free %u lowest %u",
+                     l.arg, (unsigned)ms, (int)(at.x() * 1000), (int)(at.y() * 1000), (int)(at.z() * 1000),
+                     a != nullptr ? (int)a->getYaw().getDegrees() : 0, set != nullptr ? set->getName().c_str() : "none",
+                     set != nullptr ? set->getSetup() : -1, (int)Grim::g_grim->getMode(), Grim::portMenuOpen() ? 1 : 0,
+                     (unsigned)grim_port_pictures, (unsigned)grim_port_psram_free(), (unsigned)grim_port_psram_lowest());
+            grim_port_log(text);
+        } else if (!strcmp(l.cmd, "leave")) {
+            grim_port_log("GRIMSCRIPT: leave");
+            Grim::portLeave();
+        }
+    }
+}
+
 void hook() {
     if (s_inHook || Grim::g_grim == nullptr)
         return;
@@ -207,6 +280,11 @@ void hook() {
                  (unsigned)grim_port_internal_largest());
         grim_port_log(line);
         begin(0, grim_port_us());
+        s_inHook = false;
+        return;
+    }
+    if (s_scriptOn) {
+        scriptTurn(now);
         s_inHook = false;
         return;
     }
@@ -284,6 +362,10 @@ void hook() {
                  (unsigned)((TinyGL::g_scoutJoinUs - s_joinUs) / n), (int)s_turned, (int)(s_walked * 1000),
                  Grim::g_grim->getCurrSet() ? Grim::g_grim->getCurrSet()->getName().c_str() : "none");
         grim_port_log(line);
+        if (s_phase == 0 && s_scriptCount > 0) {
+            s_scriptStart = grim_port_us(); // the script takes over from here
+            s_scriptOn = true;
+        } else
         begin(s_phase + 1, grim_port_us());
     }
     s_inHook = false;
@@ -317,6 +399,8 @@ struct Install {
     Install() {
 #ifndef SCUMMVM_RELEASE
         s_timed = getenv("GRIM_TEST") != nullptr;
+        if (s_timed)
+            scriptLoad();
 #endif
         grim_port_loop_hook = turn;
         grim_port_key_hook  = Grim::portKey;
