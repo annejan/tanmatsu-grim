@@ -332,6 +332,117 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  }
  
  void GfxTinyGL::releaseMovieFrame() {
+diff -ru -x obj patched.orig/engines/grim/grim_controls.cpp patched/engines/grim/grim_controls.cpp
+--- patched.orig/engines/grim/grim_controls.cpp	2026-12-27 04:36:14.512418677 +0100
++++ patched/engines/grim/grim_controls.cpp	2026-12-27 04:37:19.151368312 +0100
+@@ -24,6 +24,7 @@
+ #include "engines/grim/lua.h"
+ #include "engines/grim/grim.h"
+ #include "engines/grim/debugger.h"
++#include "engines/grim/lua/lua.h" // scout
+ 
+ namespace Grim {
+ 
+@@ -319,6 +320,50 @@
+ 		_controlsState[key.keycode] = false;
+ }
+ 
++// scout: what the port adds to the controls. The game's own scripts do the work; these call them.
++static float s_stick[2];
++static int s_stickRun = -1;
++
++// Runs a line of script, when a player's actor is there and no cut scene plays.
++static void scoutLua(const char *text) {
++	if (g_grim->getSelectedActor() && g_grim->getMode() == GrimEngine::NormalMode)
++		g_grim->debugLua(text);
++}
++
++// The stick pushed more than 80 % is running, as Shift is on the keys.
++static void scoutStick(int axis, float pos) {
++	s_stick[axis] = pos;
++	float len = sqrtf(s_stick[0] * s_stick[0] + s_stick[1] * s_stick[1]);
++	int run = len > 0.8f ? 1 : 0;
++	if (len == 0)
++		run = 0;
++	if (run != s_stickRun) {
++		s_stickRun = run;
++		scoutLua(run ? "if system.currentActor and cutSceneLevel <= 0 then system.currentActor:set_run(TRUE) end"
++		             : "if system.currentActor and cutSceneLevel <= 0 then system.currentActor:set_run(FALSE) end");
++	}
++}
++
++// 1: tank walking (the 1998 way), 0: modern (the direction on the screen). -1 asks only.
++// The scripts keep it in the registry as MovementMode, and so does this.
++int scoutWalkMode(int tank) {
++	if (tank == 0)
++		scoutLua("MarioControl = TRUE manny.turn_rate = TURN_RATE_MARIO manny.turn_rate_run = TURN_RATE_MARIO "
++		         "manny:set_walk_backwards(FALSE) manny:set_turn_rate(manny.turn_rate) "
++		         "stop_movement_scripts() ResetMarioControls() single_start_script(WalkManny) "
++		         "WriteRegistryValue(\"MovementMode\", \"Camera\")");
++	else if (tank == 1)
++		scoutLua("MarioControl = FALSE stop_movement_scripts() ResetMarioControls() "
++		         "manny.turn_rate = TURN_RATE_TANK manny.turn_rate_run = TURN_RATE_TANK_RUN "
++		         "manny:set_turn_rate(manny.turn_rate) single_start_script(WalkManny) "
++		         "WriteRegistryValue(\"MovementMode\", \"Character\")");
++	lua_beginblock();
++	lua_Object m = lua_getglobal("MarioControl");
++	int now = lua_isnil(m) ? 1 : 0;
++	lua_endblock();
++	return now;
++}
++
+ void GrimEngine::handleJoyAxis(byte axis, int16 position) {
+ 	if (axis > NUM_JOY_AXES)
+ 		return;
+@@ -327,16 +372,22 @@
+ 	if (!_controlsEnabled[keycode])
+ 		return;
+ 
+-	float fpos;
+-	if (position < Common::JOYAXIS_MIN / 2) {
+-		fpos = -1;
+-	} else if (position > Common::JOYAXIS_MAX / 2) {
++	// scout: the stick as a fraction, in steps of an eighth, with a dead zone of a quarter.
++	// The scripts multiply the walk vector by it; scoutStick() below turns the length of
++	// the vector into walk or run.
++	float fpos = position / (float)Common::JOYAXIS_MAX;
++	if (fpos > 1)
+ 		fpos = 1;
+-	} else {
++	if (fpos < -1)
++		fpos = -1;
++	if (fabsf(fpos) < 0.25f)
+ 		fpos = 0;
+-	}
++	else
++		fpos = roundf(fpos * 8) / 8;
++	if (axis < 2)
++		scoutStick(axis, fpos);
+ 
+-	if (fabsf(fpos - _joyAxisPosition[axis]) > 0.1) {
++	if (fabsf(fpos - _joyAxisPosition[axis]) > 0.1f || (fpos == 0 && _joyAxisPosition[axis] != 0)) {
+ 		LuaObjects objects;
+ 		objects.add(keycode);
+ 		objects.add(fpos);
+@@ -364,7 +415,17 @@
+ 	if (button > NUM_JOY_BUTTONS)
+ 		return;
+ 
+-	int keycode = KEYCODE_JOY1_A + button;
++	// scout: ScummVM's button numbers to the buttons the scripts map (enable_joystick_controls):
++	// their button 1 is use, 2 pick up, 3 look, 4 inventory, 5 to 8 the directions, 10 run.
++	static const int16 kPad[] = {
++		KEYCODE_JOY1_A, KEYCODE_JOY1_B, KEYCODE_JOY1_X, KEYCODE_JOY1_Y, // A use, B pick up, X look, Y inventory
++		-1, -1, -1, -1, -1,                                             // Back, Guide, Start, stick clicks: the port's
++		KEYCODE_JOY1_BACK, KEYCODE_JOY1_BACK,                           // L1 and R1 run
++		KEYCODE_JOY1_R1, KEYCODE_JOY1_L1, KEYCODE_JOY1_R2, KEYCODE_JOY1_L2, // D-pad up, down, left, right
++	};
++	if (button >= ARRAYSIZE(kPad) || kPad[button] < 0)
++		return;
++	int keycode = kPad[button];
+ 	if (!_controlsEnabled[keycode])
+ 		return;
+ 
 diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
 --- patched.orig/engines/grim/grim.cpp	2026-12-26 02:39:28.336831662 +0100
 +++ patched/engines/grim/grim.cpp	2026-12-26 15:20:27.253092326 +0100
@@ -971,6 +1082,44 @@ diff -ru -x obj patched.orig/engines/grim/localize.cpp patched/engines/grim/loca
  	Common::String key(str + 1, slash2 - str - 1);
  	Common::StringMap::iterator it = _entries.find(key);
  	if (it != _entries.end()) {
+diff -ru -x obj patched.orig/engines/grim/lua_v1_actor.cpp patched/engines/grim/lua_v1_actor.cpp
+--- patched.orig/engines/grim/lua_v1_actor.cpp	2026-12-27 04:36:14.511418660 +0100
++++ patched/engines/grim/lua_v1_actor.cpp	2026-12-27 04:37:49.975152552 +0100
+@@ -1239,6 +1239,25 @@
+ 
+ 	// Get the direction the camera is pointing
+ 	Math::Vector3d cameraVector = g_grim->getCurrSet()->getCurrSetup()->_interest - g_grim->getCurrSet()->getCurrSetup()->_pos;
++	// scout: the Remastered scripts hand over the look vector of the camera that was showing
++	// when the direction was first pressed (parameter 7, as GetCameraLookVector() gives it:
++	// from the interest to the camera), so that a camera cut does not turn the actor round
++	// while the same direction is held. Parameter 6 is the set's own correction in degrees.
++	float adjustDeg = 0;
++	lua_Object refObj = lua_getparam(7);
++	static const bool s_noHold = getenv("GRIM_NOHOLD") != nullptr; // the test's switch: upstream's behaviour
++	if (lua_istable(refObj) && !s_noHold) {
++		lua_pushobject(refObj);
++		lua_pushstring("x");
++		lua_Object rx = lua_gettable();
++		lua_pushobject(refObj);
++		lua_pushstring("y");
++		lua_Object ry = lua_gettable();
++		if (lua_isnumber(rx) && lua_isnumber(ry) && (lua_getnumber(rx) != 0 || lua_getnumber(ry) != 0))
++			cameraVector = Math::Vector3d(-lua_getnumber(rx), -lua_getnumber(ry), 0);
++	}
++	if (lua_isnumber(lua_getparam(6)))
++		adjustDeg = lua_getnumber(lua_getparam(6));
+ 	// find the angle the camera direction is around the unit circle
+ 	Math::Angle cameraYaw = cameraVector.unitCircleAngle();
+ 
+@@ -1247,7 +1266,7 @@
+ 	// find the angle the adjust vector is around the unit circle
+ 	Math::Angle adjustYaw = adjustVector.unitCircleAngle();
+ 
+-	Math::Angle yaw = cameraYaw + adjustYaw;
++	Math::Angle yaw = cameraYaw + adjustYaw + adjustDeg; // scout: adjustDeg
+ 	// yaw is offset from forward by 180 degrees
+ 	yaw -= 180.0f;
+ 
 diff -ru -x obj patched.orig/engines/grim/movie/codecs/smush_decoder.cpp patched/engines/grim/movie/codecs/smush_decoder.cpp
 --- patched.orig/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-26 14:52:39.382033397 +0100
 +++ patched/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-26 14:52:39.348922221 +0100
@@ -1360,6 +1509,79 @@ diff -ru -x obj patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/m
  #endif
  	} else {
  		_videoDecoder = _smushDecoder;
+diff -ru -x obj patched.orig/engines/grim/remastered/lua_remastered.cpp patched/engines/grim/remastered/lua_remastered.cpp
+--- patched.orig/engines/grim/remastered/lua_remastered.cpp	2026-12-27 04:36:14.514418710 +0100
++++ patched/engines/grim/remastered/lua_remastered.cpp	2026-12-27 04:40:14.447548056 +0100
+@@ -81,8 +81,13 @@
+ 
+ void Lua_Remastered::OverlayDimensions() {
+ 	lua_Object overlayObj = lua_getparam(1);
+-	if (!lua_isuserdata(overlayObj) || lua_tag(overlayObj) != Overlay::getStaticTag())
++	if (!lua_isuserdata(overlayObj) || lua_tag(overlayObj) != Overlay::getStaticTag()) {
++		// scout: a picture that is not there has no size. The scripts calculate with the
++		// answer; with no answer the inventory stopped in a script error and stayed open.
++		lua_pushnumber(0);
++		lua_pushnumber(0);
+ 		return;
++	}
+ 
+ 	Overlay *overlay = Overlay::getPool().getObject(lua_getuserdata(overlayObj));
+ 	lua_pushnumber(overlay->getWidth());
+@@ -374,47 +379,17 @@
+ }
+ 
+ void Lua_Remastered::AddHotspot() {
++	// scout: the inventory's arrows ask for a hot spot over an overlay picture that the classic
++	// path does not have, with nil for its place; upstream asserts. A number that is missing is 0.
+ 	lua_Object param1 = lua_getparam(1);
+-	lua_Object param2 = lua_getparam(2);
+-	lua_Object param3 = lua_getparam(3);
+-	lua_Object param4 = lua_getparam(4);
+-	lua_Object param5 = lua_getparam(5);
+-	lua_Object param6 = lua_getparam(6);
+-	lua_Object param7 = lua_getparam(7);
+-	lua_Object param8 = lua_getparam(8);
+-	lua_Object param9 = lua_getparam(9);
+-	lua_Object param10 = lua_getparam(10);
+-	lua_Object param11 = lua_getparam(11);
+-
+-	assert(lua_isstring(param1));
+-	assert(lua_isnumber(param2));
+-	assert(lua_isnumber(param3));
+-	assert(lua_isnumber(param4));
+-	assert(lua_isnumber(param5));
+-	assert(lua_isnumber(param6));
+-	assert(lua_isnumber(param7));
+-	//assert(lua_isnumber(param8));
+-	assert(lua_isnumber(param11));
+-
+-	const char *p9str = "nil";
+-	const char *p10str = "nil";
+-	if (lua_isstring(param9)) {
+-		p9str = lua_getstring(param9);
+-	} else if (!lua_isnil(param9)) {
+-		assert(lua_isnil(param9));
+-	}
+-
+-	if (lua_isstring(param10)) {
+-		p10str = lua_getstring(param10);
+-	} else if (!lua_isnil(param10)) {
+-		assert(lua_isnil(param10));
++	float n[4];
++	for (int i = 0; i < 4; i++) {
++		lua_Object o = lua_getparam(2 + i);
++		n[i] = lua_isnumber(o) ? lua_getnumber(o) : 0;
+ 	}
+-	warning("Stub function: AddHotspot(%s, %f, %f, %f, %f, %f, %f, %f, %s, %s, %f)", lua_getstring(param1), lua_getnumber(param2), lua_getnumber(param3), lua_getnumber(param4), lua_getnumber(param5), lua_getnumber(param6), lua_getnumber(param7), lua_getnumber(param8), p9str, p10str, lua_getnumber(param11));
+-
+-	Hotspot *hotspot = new Hotspot(lua_getstring(param1), lua_getnumber(param2), lua_getnumber(param3), lua_getnumber(param4), lua_getnumber(param5));
++	Hotspot *hotspot = new Hotspot(lua_isstring(param1) ? lua_getstring(param1) : "", n[0], n[1], n[2], n[3]);
+ 
+ 	lua_pushusertag(hotspot->getId(), hotspot->getTag());
+-
+ }
+ 
+ void Lua_Remastered::RemoveHotspot() {
 diff -ru -x obj patched.orig/engines/grim/remastered/overlay.cpp patched/engines/grim/remastered/overlay.cpp
 --- patched.orig/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.336831662 +0100
 +++ patched/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.351676059 +0100

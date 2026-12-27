@@ -33,10 +33,12 @@ namespace Grim { extern const char *g_scoutNotice; }
 #include "common/scummsys.h"
 #include "common/str.h"
 #include "common/system.h"
+#include "common/events.h"
 #include "graphics/surface.h"
 #include "engines/grim/grim.h"
 #include "engines/grim/actor.h"
 #include "engines/grim/set.h"
+namespace Grim { int scoutWalkMode(int tank); }
 #include "engines/engine.h"
 #include "common/error.h"
 
@@ -416,13 +418,50 @@ void endOfFrame() {
 			e.key.keysym.sym = (SDL_Keycode)strtol(l.arg.c_str(), nullptr, 0);
 			e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
 			g_pending.push_back(e);
+		} else if (l.cmd == "joy" || l.cmd == "joybtn" || l.cmd == "mouse" || l.cmd == "mbtn") {
+			// joy <axis> <-32767..32767>, joybtn <ScummVM button number> down|up,
+			// mouse <x> <y> in the game's 640x480, mbtn <1|2|3> down|up: events as a backend sends them
+			Common::Event ev;
+			int a = 0, b = 0;
+			char w[16] = "";
+			if (l.cmd == "joy") {
+				sscanf(l.arg.c_str(), "%d %d", &a, &b);
+				ev.type = Common::EVENT_JOYAXIS_MOTION;
+				ev.joystick.axis = a;
+				ev.joystick.position = b;
+			} else if (l.cmd == "joybtn") {
+				sscanf(l.arg.c_str(), "%d %15s", &a, w);
+				ev.type = !strcmp(w, "down") ? Common::EVENT_JOYBUTTON_DOWN : Common::EVENT_JOYBUTTON_UP;
+				ev.joystick.button = a;
+			} else {
+				static int mx, my;
+				if (l.cmd == "mouse") {
+					sscanf(l.arg.c_str(), "%d %d", &mx, &my);
+					ev.type = Common::EVENT_MOUSEMOVE;
+				} else {
+					sscanf(l.arg.c_str(), "%d %15s", &a, w);
+					bool down = !strcmp(w, "down");
+					ev.type = a == 1 ? (down ? Common::EVENT_LBUTTONDOWN : Common::EVENT_LBUTTONUP)
+					        : a == 2 ? (down ? Common::EVENT_RBUTTONDOWN : Common::EVENT_RBUTTONUP)
+					                 : (down ? Common::EVENT_MBUTTONDOWN : Common::EVENT_MBUTTONUP);
+				}
+				ev.mouse.x = mx * g_system->getWidth() / 640;
+				ev.mouse.y = my * g_system->getHeight() / 480;
+			}
+			g_system->getEventManager()->pushEvent(ev);
+		} else if (l.cmd == "walkmode") {
+			// walkmode 0|1: modern or tank, as the port's menu sets it
+			int now = Grim::scoutWalkMode(atoi(l.arg.c_str()));
+			if (g_log)
+				fprintf(g_log, "walkmode %d\n", now);
 		} else if (l.cmd == "pos") {
 			// where the player's actor is and where it looks, with the game's clock
 			Grim::Actor *act = Grim::g_grim ? Grim::g_grim->getSelectedActor() : nullptr;
 			if (act && g_log)
-				fprintf(g_log, "pos %ld ms %u x %.4f y %.4f z %.4f yaw %.2f talking %d %s set %s\n", g_frame, (unsigned)g_system->getMillis(),
+				fprintf(g_log, "pos %ld ms %u x %.4f y %.4f z %.4f yaw %.2f talking %d %s set %s cam %d\n", g_frame, (unsigned)g_system->getMillis(),
 				        act->getPos().x(), act->getPos().y(), act->getPos().z(), act->getYaw().getDegrees(),
-				        (int)act->isTalking(), l.arg.c_str(), Grim::g_grim->getCurrSet() ? Grim::g_grim->getCurrSet()->getName().c_str() : "none");
+				        (int)act->isTalking(), l.arg.c_str(), Grim::g_grim->getCurrSet() ? Grim::g_grim->getCurrSet()->getName().c_str() : "none",
+				        Grim::g_grim->getCurrSet() ? Grim::g_grim->getCurrSet()->getSetup() : -1);
 		} else if (l.cmd == "lua") {
 			if (Grim::g_grim)
 				Grim::g_grim->debugLua(Common::String(l.arg.c_str()));

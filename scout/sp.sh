@@ -10,7 +10,11 @@ D=$(cd $(dirname $0) && pwd)
 # allocations, and a name of another length moves every later block (see fixedBreak() in hook.cpp).
 rm -f $R/sp-bin && cp ${BIN:-$D/../build-host/scummvm-float} $R/sp-bin
 cp ${SCRIPT:-$D/sp.txt} $R/sp-script.txt
-BIN=$R/sp-bin EXTRA="--random-seed=7 $EXTRA2" sh $D/run.sh sp-run $R/sp-script.txt ${@:-setarch -R}
+# The environment too: its size moves the stack, and with it the pictures of a run (found on
+# 2026-12-27: the same binary gave other pictures with BIN= set than without). So the run gets
+# an environment of its own: the switches above, and any other GRIM_ variable of the caller.
+env -i PATH="$PATH" HOME="$HOME" R="$R" $(env | grep '^GRIM_' | tr '\n' ' ') BIN=$R/sp-bin EXTRA="--random-seed=7 $EXTRA2" \
+  sh $D/run.sh sp-run $R/sp-script.txt ${@:-setarch -R}
 mv $R/out/sp-run.log $R/out/$n.log; mv $R/out/sp-run.out $R/out/$n.out
 awk '$1=="#"&&$3=="mark"{m=$4} $1=="f"&&m!=""{s[m]+=$3;c[m]++} END{for(k in s) if(k!="end") printf "%s %.2f M over %d frames\n",k,s[k]/c[k]/1e6,c[k]}' $R/out/$n.log | sort
 awk '$1=="x"{print $2,$3}' $R/out/$n.log | md5sum
