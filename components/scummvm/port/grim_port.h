@@ -17,11 +17,25 @@ extern "C" {
 /// Called when the engine has read all waiting events: once per turn of its
 /// main loop. The plugin sets it (port/grim_test.cpp).
 extern void (*grim_port_loop_hook)(void);
-// The port's own keys, set by the engine plugin: 1 = F1 or the pad's Select (the keys of the
-// device used last), 2 = F2 (save), 3 = F3 (load), 4 = Tab (tank or modern walking),
-// 9 = the power button (leave). The Remastered edition's own menu needs its overlay pictures,
-// which this build leaves out.
+// The port's own keys, set by the engine plugin (port/grim_menu.cpp): 1 = F1 or the pad's
+// Select (the page with keys), 2 = F2 (save), 3 = F3 (load), 4 = Tab (tank or modern walking),
+// 9 = the power button or the pad's Start (the menu). The Remastered edition's own menu needs
+// its overlay pictures, which this build leaves out.
 extern void (*grim_port_key_hook)(int key);
+/// The engine's film player hands over a film picture of twice the game's size (640x480,
+/// RGB565) in place of drawing it; null at the film's end. The backend shows it with the
+/// game's picture over it (port/film_mix.h). The pixels stay valid until the next picture
+/// is decoded: decoding and showing are on one thread.
+void            grim_port_film(const uint16_t* pixels, int width, int height);
+const uint16_t* grim_port_film_now(int* width, int* height);
+/// The port's own screen (port/grim_menu.cpp): a picture of the panel's size, 800x480 RGB565,
+/// that the backend shows in place of the game's at the next updateScreen(). Call it again
+/// after each change; null gives the panel back to the game.
+void            grim_port_cover(const uint16_t* pixels, int width, int height);
+/// The cover now, or null. *fresh: it changed since the last call.
+const uint16_t* grim_port_cover_now(int* width, int* height, int* fresh);
+/// The speaker's volume, 0 to 100: sets it when percent is not negative, answers what it is.
+int             grim_port_volume(int percent);
 /// The device used last: 0 the keys, 1 a gamepad, 2 a mouse. The help shows its keys.
 extern volatile int grim_port_device;
 
@@ -58,8 +72,8 @@ void            grim_port_jpeg_open(void);
 const uint16_t* grim_port_jpeg(const uint8_t* jpg, unsigned size, int* w, int* h);
 void            grim_port_jpeg_close(void);
 
-/// The power button's second press: back to the launcher in four seconds,
-/// whatever the engine does.
+/// The menu's Leave: back to the launcher in four seconds, whatever the
+/// engine does.
 void grim_port_leave_soon(void);
 
 void grim_port_worker_begin(void);

@@ -15,7 +15,9 @@
 
 #include "tanmatsu_backend.h"
 #include "grim_port.h"
+#include "film_mix.h"
 
+#include <stdlib.h>
 #include <string.h>
 #include "display.h"
 #include "esp_heap_caps.h"
@@ -464,17 +466,72 @@ void TanmatsuGraphicsManager::convertGame(uint16_t* out) {
     }
 }
 
+const uint16_t* TanmatsuGraphicsManager::filmNow() const {
+    int             w = 0, h = 0;
+    const uint16_t* film = grim_port_film_now(&w, &h);
+    if (film == nullptr || _overlayVisible || _screen.format.bytesPerPixel != 2 || _screen.format == kFormat555 ||
+        w != _screen.w * 2 || h != _screen.h * 2) {
+        return nullptr;
+    }
+    return film;
+}
+
 void TanmatsuGraphicsManager::updateScreen() {
+    // The port's own screen (the menu) takes the whole panel.
+    {
+        int             cw = 0, ch = 0, fresh = 0;
+        const uint16_t* cover = grim_port_cover_now(&cw, &ch, &fresh);
+        if (cover != nullptr) {
+            _covered = true;
+            if (!fresh) {
+                return;
+            }
+            setPresentSize(cw, ch);
+            uint16_t* to = _out[_outIndex];
+            if (to != nullptr) {
+                memcpy(to, cover, (size_t)cw * ch * 2);
+                display_present_async(to);
+                _outIndex ^= 1;
+            }
+            return;
+        }
+        if (_covered) {
+            _covered = false;
+            _changed = true;  // the game's picture again, whether it changed or not
+        }
+    }
     if (!_changed) {
         return;
     }
     _changed         = false;
     const int64_t present_start = grim_port_us();
-    const int width  = shownWidth();
-    const int height = shownHeight();
+    // A large film is shown at its own size, with the game's picture (the subtitles) over it.
+    const uint16_t* film   = filmNow();
+    const int       width  = film != nullptr ? _screen.w * 2 : shownWidth();
+    const int       height = film != nullptr ? _screen.h * 2 : shownHeight();
     setPresentSize(width, height);
     uint16_t* out = _out[_outIndex];
     if (out == nullptr) {
+        return;
+    }
+    if (film != nullptr) {
+        // GRIM_FILMZERO (main/main.c): with nothing drawn over the film, its own pixels go to
+        // the panel, and the processor copies nothing. They lie in the JPEG decoder's buffer
+        // (aligned as the PPA wants it); the engine keeps them until its next film picture.
+        static int zero = -1;
+        if (zero < 0) {
+            zero = getenv("GRIM_FILMZERO") != nullptr;
+        }
+        const uint16_t* text = (const uint16_t*)_screen.getPixels();
+        if (zero && ((uintptr_t)film & 63) == 0 && film_text_empty(text, _screen.w, _screen.h)) {
+            display_present_async(film);
+        } else {
+            film_mix(out, film, text, _screen.w, _screen.h);
+            display_present_async(out);
+            _outIndex ^= 1;
+        }
+        grim_port_pictures    = grim_port_pictures + 1;
+        grim_port_present_us  = grim_port_present_us + (uint32_t)(grim_port_us() - present_start);
         return;
     }
     if (_overlayVisible) {

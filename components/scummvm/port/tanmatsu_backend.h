@@ -116,6 +116,9 @@ public:
     /// The size of what is shown now: the overlay or the game.
     int16 shownWidth() const { return _overlayVisible ? _overlay.w : _screen.w; }
     int16 shownHeight() const { return _overlayVisible ? _overlay.h : _screen.h; }
+    /// A film of twice the game's size that the engine handed over (grim_port_film()), or null.
+    const uint16_t* filmNow() const;
+    bool            _covered = false;  // the port's own screen was shown last (grim_port_cover())
 
 private:
     void     convertGame(uint16_t* out);

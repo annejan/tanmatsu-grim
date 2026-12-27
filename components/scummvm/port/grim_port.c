@@ -3,6 +3,7 @@
 //
 // See grim_port.h.
 
+#include "audio.h"
 #include "grim_port.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -133,6 +134,7 @@ void *grim_port_thread(void) {
 
 static jpeg_decoder_handle_t s_jpeg;
 static uint8_t*              s_jpeg_out;
+static uint8_t*              s_jpeg_other;  // GRIM_FILMZERO: the second of two buffers
 static size_t                s_jpeg_room;
 static uint32_t              s_jpeg_count, s_jpeg_us, s_jpeg_worst, s_jpeg_failed;
 
@@ -163,12 +165,25 @@ const uint16_t* grim_port_jpeg(const uint8_t* jpg, unsigned size, int* w, int* h
     const size_t need = (size_t)info.width * info.height * 2;
     if (need > s_jpeg_room) {
         free(s_jpeg_out);
+        free(s_jpeg_other);
+        s_jpeg_other                             = NULL;
         const jpeg_decode_memory_alloc_cfg_t use = {.buffer_direction = JPEG_DEC_ALLOC_OUTPUT_BUFFER};
         s_jpeg_out                               = jpeg_alloc_decoder_mem(need, &use, &s_jpeg_room);
         if (s_jpeg_out == NULL) {
             s_jpeg_room = 0;
             return NULL;
         }
+        // GRIM_FILMZERO: the panel is drawn from the picture before this one while this one
+        // is decoded, so there are two buffers, filled in turn.
+        if (getenv("GRIM_FILMZERO") != NULL) {
+            size_t room  = 0;
+            s_jpeg_other = jpeg_alloc_decoder_mem(need, &use, &room);
+        }
+    }
+    if (s_jpeg_other != NULL) {
+        uint8_t* swap = s_jpeg_out;
+        s_jpeg_out    = s_jpeg_other;
+        s_jpeg_other  = swap;
     }
     // BGR is the order that gives little-endian RGB565, as the panel and
     // ScummVM's screen have it.
@@ -193,11 +208,54 @@ const uint16_t* grim_port_jpeg(const uint8_t* jpg, unsigned size, int* w, int* h
     return (const uint16_t*)s_jpeg_out;
 }
 
+static const uint16_t* s_cover;
+static int             s_cover_w, s_cover_h, s_cover_fresh;
+
+void grim_port_cover(const uint16_t* pixels, int width, int height) {
+    s_cover       = pixels;
+    s_cover_w     = width;
+    s_cover_h     = height;
+    s_cover_fresh = 1;
+}
+
+const uint16_t* grim_port_cover_now(int* width, int* height, int* fresh) {
+    *width        = s_cover_w;
+    *height       = s_cover_h;
+    *fresh        = s_cover_fresh;
+    s_cover_fresh = 0;
+    return s_cover;
+}
+
+int grim_port_volume(int percent) {
+    if (percent >= 0) {
+        audio_set_volume(percent);
+    }
+    return audio_get_volume();
+}
+
+static const uint16_t* s_film;
+static int             s_film_w, s_film_h;
+
+void grim_port_film(const uint16_t* pixels, int width, int height) {
+    s_film   = pixels;
+    s_film_w = width;
+    s_film_h = height;
+}
+
+const uint16_t* grim_port_film_now(int* width, int* height) {
+    *width  = s_film_w;
+    *height = s_film_h;
+    return s_film;
+}
+
 // The end of a film: its buffer goes back, and the log gets what it cost.
 void grim_port_jpeg_close(void) {
+    s_film = NULL;  // it pointed into the buffer that goes now
     free(s_jpeg_out);
-    s_jpeg_out  = NULL;
-    s_jpeg_room = 0;
+    free(s_jpeg_other);
+    s_jpeg_out   = NULL;
+    s_jpeg_other = NULL;
+    s_jpeg_room  = 0;
     if (s_jpeg_count != 0 || s_jpeg_failed != 0) {
         // No write to the card here: this can be ScummVM's timer task, with a stack of 8 KB.
         ESP_LOGI(TAG, "film: %u pictures, %u us each, worst %u us, %u not decoded", (unsigned)s_jpeg_count,
@@ -209,7 +267,7 @@ void grim_port_jpeg_close(void) {
 // ---- leaving ------------------------------------------------------------------------------
 static void leave_task(void* arg) {
     vTaskDelay(pdMS_TO_TICKS(4000));
-    ESP_LOGW(TAG, "The engine did not end after the power button: leaving without it");
+    ESP_LOGW(TAG, "The engine did not end after Leave: leaving without it");
 #ifndef SCUMMVM_RELEASE
     sdlog_stop();
 #endif
