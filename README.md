@@ -33,6 +33,7 @@ without running it, and the folder is `data/noarch/game/bin`. Copy these to
 | `/grim/MOVIE00.LAB` to `MOVIE04.LAB` | the small films inside scenes |
 | `/grim/CREDITS.LAB`, `/grim/grim.en.tab` | credits, texts |
 | `/grim/FontsHD/` | the fonts |
+| `/grim/commentary.lab` | optional: the developers' commentary (123 MB), which the app does not play |
 
 `commentary.lab` (the developers' commentary, 123 MB) is optional: the app
 does not play it. A build before 2026-12-27 stopped at its start without

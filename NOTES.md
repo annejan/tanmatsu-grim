@@ -810,6 +810,14 @@ for and the heap calls each frame.
 - An instruction count on the PC overstates a speed gain on the badge: 16 to 22 % fewer instructions a frame became 10 to 15 % more turns a second with one core. Waits, the copy to the panel and sound are in the turn and do not shrink. Say the PC figure as an upper bound. Source: NOTES.md "Fifth badge test". Badge: yes.
 - A frame buffer dump over JTAG can be black for a good reason: 17 s after the start the game was between two films. Dump twice, some tens of seconds apart, before calling a release build blind. Source: the same. Badge: yes.
 - A workflow copied from a repository with `main` does not run in one with `master`: nothing fails, no run appears. After the first push look for a run, not for a green mark. Source: .github/workflows/build.yml. Badge: no. Belongs: release.md.
+- An optional file of the game that a test set happened to hold (commentary.lab) hid an `error()` at the start: the released build stopped at once with the owner's own, smaller copy of the files. Test with exactly the files the README names, as links in one folder on the PC, and read each `error()` on the start path for a file it wants. Source: NOTES.md "The afternoon of 2026-12-27". Badge: yes (the stop and the fix).
+- An error screen that names a log which a release build does not write sends the user to an empty place. Show the engine's own text and write that text to one small file. Source: port/tanmatsu_system.cpp (fatalError). Badge: yes (the mismatch text in error.txt).
+- A black picture with a box in it, in a test run of the PC, was the game's own message box at 320x240 and not scenery: it was called a hallway for a day. Name what a test picture shows before it counts as a pass, and compare with a picture of the same place from the original. Source: NOTES.md, the same section. Badge: the owner saw the box as a huge "Warning".
+- An app and a plugin of different builds: say so on the app's own screen, with the file's path and what to copy. ScummVM's "Could not find suitable engine plugin" made the owner quit. Source: port/tanmatsu_plugins.cpp. Badge: yes (read from the panel over JTAG).
+- A first line in the doubled font holds 47 letters on the 800 pixel panel: a longer one loses its end without a warning. Read every screen from the panel once; the PC's test drew the same screen in a window that was not checked for this. Source: the same. Badge: yes.
+- The address of the BSP's `mipi_dpi_panel` taken from the ELF of an older build of the same app can still be right, and the value there shows it: a pointer to internal RAM, with two PSRAM addresses at +60 and +64. Check those before a dump; then a CI build without an ELF can be read too. `badge_recover` also works with the older ELF. Source: NOTES.md, the same section. Badge: yes.
+- A picture counter that counts the game's pictures says nothing during a film, and nothing while nothing moves: `last.txt` was written 275 s after the start, after the whole intro, and a "0 pictures in 5 s" at rest was no stall. Measure speed while the figure walks. Source: the same. Badge: yes.
+- A script on the card and a person at the keys do not mix: the last start of the release pair ended in another set and in the menu's Keys page, by keys that were not the test's. Ask for hands off for the minutes of a timed run, or do not count it. Source: the same. Badge: yes.
 
 ## Branch `nicer`: controls, films, screens, shinies (2026-12-27)
 
@@ -1228,3 +1236,70 @@ the console and `/sd/grim/last.txt`, one camera picture.
 
 Stop at once and report when: the menu does not close, the picture
 stays torn, or free PSRAM falls under 4 MB.
+
+## The afternoon of 2026-12-27: the stop at the start, the boxes, the final check
+
+**The stop at the start.** The CI pair of `a7547cd` stopped on the owner's
+card with "ScummVM stopped with an error". Cause: the Remastered code
+calls `error()` when `commentary_def.txt` (inside `commentary.lab`) is
+missing; the test pack had held that file, the card of the owner (the 28
+files of the README) did not. Shown on the PC with links to exactly the
+card's files (`~/scout-data/grim-run2/cardview`): exit 134 before, Manny
+in `mo.set` after. Now a warning. The error screen named a log that a
+release build does not write; it now shows the engine's text and writes
+`/grim/error.txt`.
+
+**App and plugin of different builds.** The owner read "Could not find
+suitable engine plugin" after my own start of a new app with the old
+plugin. The app now says which file does not belong and what to copy.
+
+**The "Warning" box.** The Remastered script shows "This game does not
+automatically save" at the first visit of the hallway, with the game's
+own box at 320x240, unreadable when doubled: the owner saw a huge
+"Warning". The flag `ha.has_shown_warning` is set at each menu turn, and
+any other `query_menu` box is drawn on the port's own screen with the
+answer marked. My pictures of a "hallway" from the PC runs before were
+this box.
+
+**Script on the card** (debug builds): `/sd/grim/script.txt` with
+`<ms> key|lua|port|pos|shot|leave` lines, armed by `timed.txt` = 1, which
+the app sets back to 0. Used for every badge check of this day.
+
+**The owner by hand**, on the debug build of the tree before `92ab32f`:
+"Plays well actually", "controller works", "Saving and loading works . .
+didn't get a warning . . both fast and nice work". Not by hand: the
+message boxes on the port's screen, the three space keys, a mouse.
+
+**Final check of `6c40879` on the badge (about 18:00 to 18:35).**
+- CI pair (app 2,056,096 bytes, CRC-32 0x7de739fc in AppFS; plugin
+  3,321,504 bytes, SHA-256 39fd9d51... read back from the card). Started
+  with no script: the panel's buffer over JTAG about 100 s in shows the
+  intro film (the Bone Wagon) at 640x480 in the right colours. The CI
+  build has no ELF: the panel's address from the ELF of `92ab32f` held
+  (value 0x4ff3d00c, buffers 0x4836c4c0 and 0x48427d00 at +60).
+- Debug app with the CI plugin: the mismatch screen, read from the panel.
+  Its first line was cut after "of the same": 47 letters fit. Shortened
+  after this check to "The app and its engine file do not match."; that
+  change is not in the CI pair of `6c40879`.
+- Debug pair with a script and `GRIM_FILMS=films-large`: both logos at
+  14.9 pictures a second (69 in 4541 ms, 122 in 8089 ms, none dropped);
+  Picture set to nice through the menu (free PSRAM 10.3 to 8.7 MB);
+  jump to `ha.set`: mode 2, no box; save in slot 4 (the owner's slots 0
+  and 1 untouched), a walk of 145 mm, load: the saved place again. With
+  nice on: 18 pictures in 2.0 s of walking in the hallway, 19 in 2.1 s in
+  the office. At rest the counter stands still (0 in 5 s): the game
+  draws nothing new. Lowest free PSRAM 7.84 MB.
+- The office with Picture nice, read from the panel: the painted
+  background at 640x480, Manny at half resolution in front of it.
+- End: CI pair back and read back; `script.txt` and `switches.txt` one
+  comment line each, `timed.txt` 0, `scummvm.ini` as before the check
+  (Picture fast, no slot), `error.txt` overwritten with a line that says
+  it is a test's leftover. `grim04.gsv` (3,729,681 bytes) is the test's
+  save: no tool deletes on the card.
+- The last start of the CI pair, no script: `last.txt` says release
+  build, running, `ha.set`, 30 pictures in 275 s, lowest free PSRAM
+  9.76 MB; the panel showed the menu's Keys page. Neither is where an
+  untouched start ends (`mo.set`, no menu): keys came in at the badge.
+  The page itself is whole and readable. So "one start, `last.txt` at
+  `mo.set`" was not got.
+- Pictures: `~/scout-data/grim-final-1227/`.
