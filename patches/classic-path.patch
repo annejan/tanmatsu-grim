@@ -1,6 +1,6 @@
-diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap.cpp
---- patched.orig/engines/grim/bitmap.cpp	2026-12-26 03:24:49.640232797 +0100
-+++ patched/engines/grim/bitmap.cpp	2026-12-26 04:48:04.634968172 +0100
+diff -ru patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap.cpp
+--- patched.orig/engines/grim/bitmap.cpp	2026-12-27 05:45:41.156216924 +0100
++++ patched/engines/grim/bitmap.cpp	2026-12-27 05:45:41.240766679 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -45,9 +45,9 @@ diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap
  	return true;
  }
  
-diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gfx_tinygl.cpp
---- patched.orig/engines/grim/gfx_tinygl.cpp	2026-12-26 03:24:49.621232460 +0100
-+++ patched/engines/grim/gfx_tinygl.cpp	2026-12-26 15:13:13.163744304 +0100
+diff -ru patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gfx_tinygl.cpp
+--- patched.orig/engines/grim/gfx_tinygl.cpp	2026-12-27 05:45:41.160916575 +0100
++++ patched/engines/grim/gfx_tinygl.cpp	2026-12-27 05:45:41.240851449 +0100
 @@ -19,6 +19,7 @@
   *
   */
@@ -332,9 +332,9 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  }
  
  void GfxTinyGL::releaseMovieFrame() {
-diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
---- patched.orig/engines/grim/grim.cpp	2026-12-26 02:39:28.336831662 +0100
-+++ patched/engines/grim/grim.cpp	2026-12-26 15:20:27.253092326 +0100
+diff -ru patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
+--- patched.orig/engines/grim/grim.cpp	2026-12-27 05:45:41.164875032 +0100
++++ patched/engines/grim/grim.cpp	2026-12-27 05:45:41.240950796 +0100
 @@ -1,3 +1,4 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
  /* ScummVM - Graphic Adventure Engine
@@ -398,9 +398,9 @@ diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
  }
  
  void GrimEngine::setSet(Set *scene) {
-diff -ru -x obj patched.orig/engines/grim/imuse/imuse_sndmgr.cpp patched/engines/grim/imuse/imuse_sndmgr.cpp
---- patched.orig/engines/grim/imuse/imuse_sndmgr.cpp	2026-12-26 14:44:36.078811776 +0100
-+++ patched/engines/grim/imuse/imuse_sndmgr.cpp	2026-12-26 14:44:50.122127968 +0100
+diff -ru patched.orig/engines/grim/imuse/imuse_sndmgr.cpp patched/engines/grim/imuse/imuse_sndmgr.cpp
+--- patched.orig/engines/grim/imuse/imuse_sndmgr.cpp	2026-12-27 05:45:41.168217113 +0100
++++ patched/engines/grim/imuse/imuse_sndmgr.cpp	2026-12-27 05:45:41.241012562 +0100
 @@ -94,9 +94,18 @@
  		sound->freq = data->readUint32LE();
  		data->seek(6, SEEK_CUR);
@@ -422,9 +422,9 @@ diff -ru -x obj patched.orig/engines/grim/imuse/imuse_sndmgr.cpp patched/engines
  	} else if (tag == MKTAG('i','M','U','S')) {
  		int32 size = 0;
  		int32 headerStart = data->pos();
-diff -ru -x obj patched.orig/engines/grim/keyframe.cpp patched/engines/grim/keyframe.cpp
---- patched.orig/engines/grim/keyframe.cpp	2026-12-26 04:06:29.172077504 +0100
-+++ patched/engines/grim/keyframe.cpp	2026-12-26 04:48:04.635396198 +0100
+diff -ru patched.orig/engines/grim/keyframe.cpp patched/engines/grim/keyframe.cpp
+--- patched.orig/engines/grim/keyframe.cpp	2026-12-27 05:45:41.171965268 +0100
++++ patched/engines/grim/keyframe.cpp	2026-12-27 05:45:41.241049382 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -565,9 +565,9 @@ diff -ru -x obj patched.orig/engines/grim/keyframe.cpp patched/engines/grim/keyf
  	// Do a binary search for the nearest previous frame
  	// Loop invariant: entries_[low].frame_ <= frame < entries_[high].frame_
  	int low = 0, high = _numEntries;
-diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
---- patched.orig/engines/grim/lab.cpp	2026-12-26 03:24:49.636232726 +0100
-+++ patched/engines/grim/lab.cpp	2026-12-26 20:54:00.687403525 +0100
+diff -ru patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
+--- patched.orig/engines/grim/lab.cpp	2026-12-27 05:45:41.175238543 +0100
++++ patched/engines/grim/lab.cpp	2026-12-27 05:45:41.249341922 +0100
 @@ -1,3 +1,7 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -618,7 +618,7 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  void Lab::parseGrimFileTable(Common::File *file) {
  	uint32 entryCount = file->readUint32LE();
  	uint32 stringTableSize = file->readUint32LE();
-@@ -80,28 +112,41 @@
+@@ -80,28 +112,44 @@
  	file->seek(16 * (entryCount + 1));
  	file->read(stringTable, stringTableSize);
  	file->seek(16);
@@ -650,7 +650,10 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
 -		LabEntry *entry = new LabEntry(path, start, size, this);
 -		_entries[path] = LabEntryPtr(entry);
 +		const char *fn = stringTable + fnameOffset;
-+		if (oneLang && fn[0] && fn[1] && fn[2] == '_' && (!strncmp(fn, "de", 2) || !strncmp(fn, "es", 2) || !strncmp(fn, "fr", 2) || !strncmp(fn, "it", 2) || !strncmp(fn, "pt", 2)))
++		// Only speech: 26 other files begin like that too (the set "de", the material fr_wheel.mat
++		// of the Bone Wagon, the models it_*), and the game stops with an error without them.
++		size_t fl = strlen(fn);
++		if (oneLang && fl > 7 && !strcmp(fn + fl - 4, ".wav") && fn[2] == '_' && (!strncmp(fn, "de", 2) || !strncmp(fn, "es", 2) || !strncmp(fn, "fr", 2) || !strncmp(fn, "it", 2) || !strncmp(fn, "pt", 2)))
 +			continue;
 +		recs[n].name = fnameOffset; recs[n].offset = start; recs[n].len = size;
 +		nameBytes += strlen(fn) + 1;
@@ -677,7 +680,7 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  }
  
  void Lab::parseMonkey4FileTable(Common::File *file) {
-@@ -143,43 +188,125 @@
+@@ -143,43 +191,125 @@
  	delete[] stringTable;
  }
  
@@ -815,9 +818,9 @@ diff -ru -x obj patched.orig/engines/grim/lab.cpp patched/engines/grim/lab.cpp
  	}
  }
  
-diff -ru -x obj patched.orig/engines/grim/localize.cpp patched/engines/grim/localize.cpp
---- patched.orig/engines/grim/localize.cpp	2026-12-26 05:16:54.431616825 +0100
-+++ patched/engines/grim/localize.cpp	2026-12-26 05:18:21.818068853 +0100
+diff -ru patched.orig/engines/grim/localize.cpp patched/engines/grim/localize.cpp
+--- patched.orig/engines/grim/localize.cpp	2026-12-27 05:45:41.178607179 +0100
++++ patched/engines/grim/localize.cpp	2026-12-27 05:45:41.241142778 +0100
 @@ -19,6 +19,7 @@
   *
   */
@@ -971,9 +974,9 @@ diff -ru -x obj patched.orig/engines/grim/localize.cpp patched/engines/grim/loca
  	Common::String key(str + 1, slash2 - str - 1);
  	Common::StringMap::iterator it = _entries.find(key);
  	if (it != _entries.end()) {
-diff -ru -x obj patched.orig/engines/grim/movie/codecs/smush_decoder.cpp patched/engines/grim/movie/codecs/smush_decoder.cpp
---- patched.orig/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-26 14:52:39.382033397 +0100
-+++ patched/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-26 14:52:39.348922221 +0100
+diff -ru patched.orig/engines/grim/movie/codecs/smush_decoder.cpp patched/engines/grim/movie/codecs/smush_decoder.cpp
+--- patched.orig/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-27 05:45:41.181962239 +0100
++++ patched/engines/grim/movie/codecs/smush_decoder.cpp	2026-12-27 05:45:41.241187862 +0100
 @@ -244,6 +244,10 @@
  	} while (pos < size);
  	delete[] f_header;
@@ -985,9 +988,9 @@ diff -ru -x obj patched.orig/engines/grim/movie/codecs/smush_decoder.cpp patched
  	_audioTrack = new SmushAudioTrack(getSoundType(), true, freq, channels);
  	addTrack(_audioTrack);
  	return true;
-diff -ru -x obj patched.orig/engines/grim/movie/movie.cpp patched/engines/grim/movie/movie.cpp
---- patched.orig/engines/grim/movie/movie.cpp	2026-12-26 04:06:29.167077421 +0100
-+++ patched/engines/grim/movie/movie.cpp	2026-12-26 04:48:04.634650535 +0100
+diff -ru patched.orig/engines/grim/movie/movie.cpp patched/engines/grim/movie/movie.cpp
+--- patched.orig/engines/grim/movie/movie.cpp	2026-12-27 05:45:41.185019317 +0100
++++ patched/engines/grim/movie/movie.cpp	2026-12-27 05:45:41.241221316 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -1010,9 +1013,9 @@ diff -ru -x obj patched.orig/engines/grim/movie/movie.cpp patched/engines/grim/m
  		return false;
  	}
  
-diff -ru -x obj patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/movie/smush.cpp
---- patched.orig/engines/grim/movie/smush.cpp	2026-12-26 15:13:13.162777743 +0100
-+++ patched/engines/grim/movie/smush.cpp	2026-12-26 15:29:44.670216811 +0100
+diff -ru patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/movie/smush.cpp
+--- patched.orig/engines/grim/movie/smush.cpp	2026-12-27 05:45:41.188374688 +0100
++++ patched/engines/grim/movie/smush.cpp	2026-12-27 05:45:41.241269396 +0100
 @@ -27,6 +27,304 @@
  
  #include "video/theora_decoder.h"
@@ -1360,9 +1363,9 @@ diff -ru -x obj patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/m
  #endif
  	} else {
  		_videoDecoder = _smushDecoder;
-diff -ru -x obj patched.orig/engines/grim/remastered/lua_remastered.cpp patched/engines/grim/remastered/lua_remastered.cpp
---- patched.orig/engines/grim/remastered/lua_remastered.cpp	2026-12-27 04:36:14.514418710 +0100
-+++ patched/engines/grim/remastered/lua_remastered.cpp	2026-12-27 04:40:14.447548056 +0100
+diff -ru patched.orig/engines/grim/remastered/lua_remastered.cpp patched/engines/grim/remastered/lua_remastered.cpp
+--- patched.orig/engines/grim/remastered/lua_remastered.cpp	2026-12-27 05:45:41.191745067 +0100
++++ patched/engines/grim/remastered/lua_remastered.cpp	2026-12-27 05:45:41.241326343 +0100
 @@ -81,8 +81,13 @@
  
  void Lua_Remastered::OverlayDimensions() {
@@ -1433,9 +1436,9 @@ diff -ru -x obj patched.orig/engines/grim/remastered/lua_remastered.cpp patched/
  }
  
  void Lua_Remastered::RemoveHotspot() {
-diff -ru -x obj patched.orig/engines/grim/remastered/overlay.cpp patched/engines/grim/remastered/overlay.cpp
---- patched.orig/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.336831662 +0100
-+++ patched/engines/grim/remastered/overlay.cpp	2026-12-26 02:39:28.351676059 +0100
+diff -ru patched.orig/engines/grim/remastered/overlay.cpp patched/engines/grim/remastered/overlay.cpp
+--- patched.orig/engines/grim/remastered/overlay.cpp	2026-12-27 05:45:41.195031578 +0100
++++ patched/engines/grim/remastered/overlay.cpp	2026-12-27 05:45:41.241358143 +0100
 @@ -32,7 +32,7 @@
  
  Overlay::Overlay(const Common::String &filename, Common::SeekableReadStream *data) :
@@ -1465,9 +1468,9 @@ diff -ru -x obj patched.orig/engines/grim/remastered/overlay.cpp patched/engines
  }
  
  }
-diff -ru -x obj patched.orig/engines/grim/resource.cpp patched/engines/grim/resource.cpp
---- patched.orig/engines/grim/resource.cpp	2026-12-26 02:39:28.336831662 +0100
-+++ patched/engines/grim/resource.cpp	2026-12-26 04:06:29.205557403 +0100
+diff -ru patched.orig/engines/grim/resource.cpp patched/engines/grim/resource.cpp
+--- patched.orig/engines/grim/resource.cpp	2026-12-27 05:45:41.198069039 +0100
++++ patched/engines/grim/resource.cpp	2026-12-27 05:45:41.241392548 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -1515,9 +1518,9 @@ diff -ru -x obj patched.orig/engines/grim/resource.cpp patched/engines/grim/reso
  			delete stream;
  			stream = openNewStreamFile(font.c_str(), true);
  			FontTTF *result = new FontTTF();
-diff -ru -x obj patched.orig/engines/grim/savegame.cpp patched/engines/grim/savegame.cpp
---- patched.orig/engines/grim/savegame.cpp	2026-12-26 05:31:38.863606720 +0100
-+++ patched/engines/grim/savegame.cpp	2026-12-26 05:31:38.863734509 +0100
+diff -ru patched.orig/engines/grim/savegame.cpp patched/engines/grim/savegame.cpp
+--- patched.orig/engines/grim/savegame.cpp	2026-12-27 05:45:41.201223071 +0100
++++ patched/engines/grim/savegame.cpp	2026-12-27 05:45:41.241475204 +0100
 @@ -19,6 +19,7 @@
   *
   */
@@ -1696,9 +1699,41 @@ diff -ru -x obj patched.orig/engines/grim/savegame.cpp patched/engines/grim/save
  	Common::String s((const char *)&_sectionBuffer[_sectionPtr], len);
  	_sectionPtr += len;
  	return s;
-diff -ru -x obj patched.orig/graphics/tinygl/api.cpp patched/graphics/tinygl/api.cpp
---- patched.orig/graphics/tinygl/api.cpp	2026-12-27 02:04:33.464948804 +0100
-+++ patched/graphics/tinygl/api.cpp	2026-12-27 02:04:33.466258450 +0100
+diff -ru patched.orig/engines/grim/sector.cpp patched/engines/grim/sector.cpp
+--- patched.orig/engines/grim/sector.cpp	2026-12-27 05:45:41.239218230 +0100
++++ patched/engines/grim/sector.cpp	2026-12-27 05:45:41.249375265 +0100
+@@ -155,6 +155,10 @@
+ 		_visible = false;
+ 	else
+ 		error("Invalid visibility spec: %s", buf);
++	// scout: the Remastered edition's bi.set (the Blue Casket) has a line more in each of 32
++	// sectors, "always_merge 1"; without this the game stops with an error at that door
++	if (ts.checkString("always_merge"))
++		ts.nextLine();
+ 	ts.scanString(" height %f", 1, &_height);
+ 	ts.scanString(" numvertices %d", 1, &_numVertices);
+ 	_vertices = new Math::Vector3d[_numVertices + 1];
+@@ -427,7 +431,7 @@
+ 
+ Math::Vector3d Sector::getProjectionToPlane(const Math::Vector3d &point) const {
+ 	if (_normal.getMagnitude() == 0)
+-		error("Sector normal is (0,0,0)");
++		return point; // scout: was error(): hl.set has such a sector, and the game stopped there
+ 
+ 	// Formula: return p - n * (n . (p - v_0))
+ 	Math::Vector3d result = point;
+@@ -437,7 +441,7 @@
+ 
+ Math::Vector3d Sector::getProjectionToPuckVector(const Math::Vector3d &v) const {
+ 	if (_normal.getMagnitude() == 0)
+-		error("Sector normal is (0,0,0)");
++		return v; // scout: was error(), as above
+ 
+ 	Math::Vector3d result = v;
+ 	result -= _normal * _normal.dotProduct(v);
+diff -ru patched.orig/graphics/tinygl/api.cpp patched/graphics/tinygl/api.cpp
+--- patched.orig/graphics/tinygl/api.cpp	2026-12-27 05:45:41.204363406 +0100
++++ patched/graphics/tinygl/api.cpp	2026-12-27 05:45:41.241534405 +0100
 @@ -39,6 +39,10 @@
  	p[3].f = z;
  	p[4].f = w;
@@ -1732,9 +1767,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/api.cpp patched/graphics/tinygl/api
  	c->gl_add_op(p);
  }
  
-diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/init.cpp
---- patched.orig/graphics/tinygl/init.cpp	2026-12-26 13:44:10.663752106 +0100
-+++ patched/graphics/tinygl/init.cpp	2026-12-26 14:20:15.768426345 +0100
+diff -ru patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/init.cpp
+--- patched.orig/graphics/tinygl/init.cpp	2026-12-27 05:45:41.207217727 +0100
++++ patched/graphics/tinygl/init.cpp	2026-12-27 05:45:41.241580382 +0100
 @@ -25,6 +25,8 @@
   * It also has modifications by the ResidualVM-team, which are covered under the GPLv2 (or later).
   */
@@ -1848,9 +1883,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
  	assert(gl_ctx);
  	return gl_ctx;
  }
-diff -ru -x obj patched.orig/graphics/tinygl/list.cpp patched/graphics/tinygl/list.cpp
---- patched.orig/graphics/tinygl/list.cpp	2026-12-27 01:55:54.230925717 +0100
-+++ patched/graphics/tinygl/list.cpp	2026-12-27 02:00:37.986279414 +0100
+diff -ru patched.orig/graphics/tinygl/list.cpp patched/graphics/tinygl/list.cpp
+--- patched.orig/graphics/tinygl/list.cpp	2026-12-27 05:45:41.210622557 +0100
++++ patched/graphics/tinygl/list.cpp	2026-12-27 05:45:41.241610318 +0100
 @@ -140,7 +140,7 @@
  }
  
@@ -1860,9 +1895,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/list.cpp patched/graphics/tinygl/li
  
  	int op = p[0].op;
  	if (exec_flag) {
-diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/tinygl/texelbuffer.cpp
---- patched.orig/graphics/tinygl/texelbuffer.cpp	2026-12-26 04:06:29.176077571 +0100
-+++ patched/graphics/tinygl/texelbuffer.cpp	2026-12-27 02:04:33.466204669 +0100
+diff -ru patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/tinygl/texelbuffer.cpp
+--- patched.orig/graphics/tinygl/texelbuffer.cpp	2026-12-27 05:45:41.213940657 +0100
++++ patched/graphics/tinygl/texelbuffer.cpp	2026-12-27 05:45:41.241643150 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -1938,9 +1973,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/ti
  	if (format == TGL_RGBA && type == TGL_UNSIGNED_BYTE) {
  		return new NearestTexelBuffer<TGL_RGBA, TGL_UNSIGNED_BYTE>(
  			buf, pf,
-diff -ru -x obj patched.orig/graphics/tinygl/vertex.cpp patched/graphics/tinygl/vertex.cpp
---- patched.orig/graphics/tinygl/vertex.cpp	2026-12-26 04:29:33.288774630 +0100
-+++ patched/graphics/tinygl/vertex.cpp	2026-12-26 04:48:04.649353975 +0100
+diff -ru patched.orig/graphics/tinygl/vertex.cpp patched/graphics/tinygl/vertex.cpp
+--- patched.orig/graphics/tinygl/vertex.cpp	2026-12-27 05:45:41.217184908 +0100
++++ patched/graphics/tinygl/vertex.cpp	2026-12-27 05:45:41.241670912 +0100
 @@ -25,6 +25,7 @@
   * It also has modifications by the ResidualVM-team, which are covered under the GPLv2 (or later).
   */
@@ -1949,9 +1984,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/vertex.cpp patched/graphics/tinygl/
  #include "graphics/tinygl/zgl.h"
  #include "graphics/tinygl/zdirtyrect.h"
  
-diff -ru -x obj patched.orig/graphics/tinygl/zblit.cpp patched/graphics/tinygl/zblit.cpp
---- patched.orig/graphics/tinygl/zblit.cpp	2026-12-26 03:24:49.631232637 +0100
-+++ patched/graphics/tinygl/zblit.cpp	2026-12-26 13:44:45.590563312 +0100
+diff -ru patched.orig/graphics/tinygl/zblit.cpp patched/graphics/tinygl/zblit.cpp
+--- patched.orig/graphics/tinygl/zblit.cpp	2026-12-27 05:45:41.219894742 +0100
++++ patched/graphics/tinygl/zblit.cpp	2026-12-27 05:45:41.241714124 +0100
 @@ -1,3 +1,5 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -2059,9 +2094,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/zblit.cpp patched/graphics/tinygl/z
  	if (blitImage != nullptr) {
  		blitImage->dispose();
  	}
-diff -ru -x obj patched.orig/graphics/tinygl/zbuffer.h patched/graphics/tinygl/zbuffer.h
---- patched.orig/graphics/tinygl/zbuffer.h	2026-12-27 01:55:54.230866235 +0100
-+++ patched/graphics/tinygl/zbuffer.h	2026-12-27 02:04:33.465551249 +0100
+diff -ru patched.orig/graphics/tinygl/zbuffer.h patched/graphics/tinygl/zbuffer.h
+--- patched.orig/graphics/tinygl/zbuffer.h	2026-12-27 05:45:41.223216820 +0100
++++ patched/graphics/tinygl/zbuffer.h	2026-12-27 05:45:41.241763938 +0100
 @@ -381,6 +381,17 @@
  	                     int &dzdx, int &dsdx, int &dtdx, int &drdx, int &dgdx, int &dbdx, uint dadx,
  	                     uint &fog, int fog_r, int fog_g, int fog_b, int &dfdx);
@@ -2080,9 +2115,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/zbuffer.h patched/graphics/tinygl/z
  	template <bool kDepthWrite, bool kEnableScissor, bool kStencilEnabled, bool kDepthTestEnabled>
  	void putPixelDepth(uint *pz, byte *ps, int _a, int x, int y, uint &z, int &dzdx,
  					   bool stippleEnabled);
-diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tinygl/zdirtyrect.cpp
---- patched.orig/graphics/tinygl/zdirtyrect.cpp	2026-12-26 03:24:49.627232566 +0100
-+++ patched/graphics/tinygl/zdirtyrect.cpp	2026-12-27 02:08:41.570881897 +0100
+diff -ru patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tinygl/zdirtyrect.cpp
+--- patched.orig/graphics/tinygl/zdirtyrect.cpp	2026-12-27 05:45:41.226218026 +0100
++++ patched/graphics/tinygl/zdirtyrect.cpp	2026-12-27 05:45:41.241815515 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdio.h>
@@ -2481,9 +2516,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  	GLContext *c = gl_get_context();
  	return c->_drawCallAllocator[c->_currentAllocatorIndex].allocate(size);
  }
-diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinygl/zdirtyrect.h
---- patched.orig/graphics/tinygl/zdirtyrect.h	2026-12-26 05:10:56.256699400 +0100
-+++ patched/graphics/tinygl/zdirtyrect.h	2026-12-27 02:08:41.570717498 +0100
+diff -ru patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinygl/zdirtyrect.h
+--- patched.orig/graphics/tinygl/zdirtyrect.h	2026-12-27 05:45:41.230054561 +0100
++++ patched/graphics/tinygl/zdirtyrect.h	2026-12-27 05:45:41.241891147 +0100
 @@ -136,6 +136,7 @@
  	GLVertex *_vertex;
  	gl_draw_triangle_func_ptr _drawTriangleFront, _drawTriangleBack;
@@ -2506,9 +2541,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinyg
  	void applyState(const RasterizationState &state, const Common::Rect *clippingRectangle) const;
  };
  
-diff -ru -x obj patched.orig/graphics/tinygl/zmath.cpp patched/graphics/tinygl/zmath.cpp
---- patched.orig/graphics/tinygl/zmath.cpp	2026-12-26 14:05:34.184121517 +0100
-+++ patched/graphics/tinygl/zmath.cpp	2026-12-26 14:05:34.199165193 +0100
+diff -ru patched.orig/graphics/tinygl/zmath.cpp patched/graphics/tinygl/zmath.cpp
+--- patched.orig/graphics/tinygl/zmath.cpp	2026-12-27 05:45:41.233261902 +0100
++++ patched/graphics/tinygl/zmath.cpp	2026-12-27 05:45:41.241915664 +0100
 @@ -35,7 +35,7 @@
  // It's not just unrolling, this is a different implementation that directly
  // uses the formula whereas the previous one is using another method (which is generic and thus, slower)
@@ -2533,9 +2568,9 @@ diff -ru -x obj patched.orig/graphics/tinygl/zmath.cpp patched/graphics/tinygl/z
  
  	for (int i = 0; i < 16; i++) {
  		m[i] = inv[i] * det;
-diff -ru -x obj patched.orig/graphics/tinygl/ztriangle.cpp patched/graphics/tinygl/ztriangle.cpp
---- patched.orig/graphics/tinygl/ztriangle.cpp	2026-12-27 01:55:54.230784451 +0100
-+++ patched/graphics/tinygl/ztriangle.cpp	2026-12-27 02:04:33.466001306 +0100
+diff -ru patched.orig/graphics/tinygl/ztriangle.cpp patched/graphics/tinygl/ztriangle.cpp
+--- patched.orig/graphics/tinygl/ztriangle.cpp	2026-12-27 05:45:41.236253207 +0100
++++ patched/graphics/tinygl/ztriangle.cpp	2026-12-27 05:45:41.241960197 +0100
 @@ -27,6 +27,7 @@
  
  #include "common/endian.h"

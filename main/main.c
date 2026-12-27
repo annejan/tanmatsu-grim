@@ -161,7 +161,9 @@ static void set_engine_switches(void) {
     }
     setenv("GRIM_DIV", "2", 1);
     // Memory for the draw calls of one frame, in KB, twice (this frame and the last).
-    setenv("GRIM_DCMEM", "640", 1);
+    // 1024 since the sets bi and nq (the Blue Casket and its neighbour) were found to need 753
+    // and 817 KB on the PC, and stopped the game with 640.
+    setenv("GRIM_DCMEM", "1024", 1);
 }
 
 static bool file_exists(const char* path) {

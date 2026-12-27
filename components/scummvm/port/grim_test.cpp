@@ -375,6 +375,11 @@ void portKey(int key) {
             notice("No saving during a film", 2500); // Esc skips it
             return;
         }
+        if (Grim::g_grim->getCurrSet() == nullptr) {
+            // between the films of the start: the engine's save writes the set's number
+            notice("No saving yet", 2500);
+            return;
+        }
         notice("Saving... a few seconds", 20000);
         s_pendingKey   = 2;
         s_pendingTurns = 2;
