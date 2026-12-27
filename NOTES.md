@@ -897,3 +897,69 @@ were read. The Remastered scripts already hold nearly all that was asked:
    filter, dithered 16-bit, shadows, edges, the scaling to the panel,
    large films. Whatever is not nearly free in the casino becomes an
    option that is off, or switches off in heavy sets.
+
+### Controls: done on the PC (commits `66a1c84`, `758f12a`)
+
+**The inventory key stopped the game, in the published 0.1.0 too.** The
+scripts build the inventory's two arrows from overlay pictures that the
+classic path does not load. `AddHotspot` then gets nil for a number and
+asserts (the badge build has asserts on: the app ends), and
+`OverlayDimensions` answers nothing, so the script stops with an error
+and the inventory stays open. On the PC the baseline binary aborts at
+the key `I` (`n5.txt`). Two small changes in
+`remastered/lua_remastered.cpp` make it open and close. Both faults are
+upstream's with this data. Nobody had pressed `I` in a test: the README
+listed it under "Keys" from the game's manual.
+
+**What was built.**
+
+| Part | Where | How it works |
+|---|---|---|
+| Camera cut rule | `lua_v1_actor.cpp`, `WalkActorVector` | uses the look vector the scripts hand over (parameter 7) and the set's correction (parameter 6) |
+| Stick as a fraction | `grim_controls.cpp`, `handleJoyAxis` | dead zone a quarter, steps of an eighth; over 80 % calls the actor's `set_run` |
+| Pad buttons | `handleJoyButton` | ScummVM's numbers to the scripts' buttons: A use, B pick up, X look, Y inventory, D-pad walk, shoulder run |
+| Tank or modern | `scoutWalkMode()` | the lines of the game's own preferences menu; kept as `movement` in the application part of `scummvm.ini` (the game is started as `grim:grim`, whose own settings are not written) |
+| Mouse | `grim_controls.cpp`, from `scoutLoadHots()` | reads `<set>.hot`, tests the polygons of the current camera, sets the pointer through ScummVM's cursor manager, writes the name; a click calls `WalkToObject(o, verb)` or `WalkPath({place})` |
+| Floor click | `scoutFloorAt()` | the camera's ray through the pixel, cut with the walk sectors; else the nearest sector |
+| Pad on the badge | `port/usb_mouse.c`, `port/tanmatsu_events.cpp`, `pumpPad()` | `badge_hid` state to joystick events; a pad taken out reads as let go |
+| Tab, F1, Select | `port/grim_test.cpp`, `portKey()` | Tab changes the walking, F1 and Select show a line with the main keys of the device used last |
+
+**Tested on the PC** (`scout/sp.sh` with a script; the harness has the
+new commands `joy`, `joybtn`, `mouse`, `mbtn`, `hover`, `walkmode`):
+
+- A forced camera change in Manny's office while Right is held
+  (`n3.txt`): with the rule Manny keeps his direction until the key is let
+  go, then takes the new camera's; with `GRIM_NOHOLD=1` (upstream's
+  behaviour) he turns at once.
+- Stick half and full, the D-pad, tank walking by keys and by stick, and
+  back to modern (`n4.txt`); the mode is read back from `scummvm.ini` at
+  the next start (`n9a.txt`, `n9b.txt`).
+- Y opens the inventory, B closes it (`n4.txt`), `I` likewise (`n5.txt`).
+- The badge build compiles: debug app 2,286,048 bytes (864 more), plugin
+  3,319,584 (9,328 more than build 14), of 3,538,944.
+- Mouse (`n7.txt`, `n8.txt`): the ring and "computer", the arrow and
+  "door"; a click on the floor walks there, through a camera change;
+  right on the computer walks to it and Manny says his line; left on the
+  door walks across the room and out to the corridor (`ha.set`).
+
+**Not done or not as good.** 33 of the 835 hot spots are of the kinds
+"dynamic" (they follow an actor) and "special": the mouse does not see
+them, the keys do. In the inventory and in a dialogue the pointer does
+nothing: the left button is Enter, the wheel moves. Climbing by mouse
+(the scripts' `ClimbToMouse`) is left out. The pointer is drawn by the
+backend, so the PC pictures do not show it: its shape was read from the
+log, not looked at. The pad's shoulder buttons, triggers and stick
+clicks all mean run, because `badge_hid` names them differently from
+pad to pad. Nothing of this was on the badge.
+
+**Cost.** Casino walking 17.37 M instructions a frame (before 17.39 M),
+casino standing 18.08 M (before 18.07 to 18.68 M between two runs of
+the same binary), with the same pictures up to the change of set. The
+docks are another run of the same scene (the heap starts 1.2 KB higher,
+and Lua 3.1 orders its tables by address): 21.44 M and 26.84 M against
+22.62 M and 26.98 M. The hot spots of a set are at most 3.7 KB of text.
+
+**A harness fault found on the way.** The size of the caller's
+environment changed the pictures of a run (`BIN=` set or not: other
+hashes, 5 % other cost). `sp.sh` now starts the game with `env -i` and
+its own variables, and copies a clean `scummvm.ini` first.
