@@ -73,6 +73,8 @@ one `NAME=value` on a line:
 | Line | Does |
 |---|---|
 | `GRIM_FONTPCT=100` | the text of speech at the game's own size (the app uses 150) |
+| `GRIM_FILMS=films-large` | the films come from `/grim/films-large` |
+| `GRIM_NICE=1` | Picture: nice from the start |
 | `GRIM_FILMHALF=1` | a 640x480 film is halved to the game's picture |
 | `GRIM_FILMZERO=1` | a 640x480 film without subtitle goes to the panel without a copy (not tried on a badge) |
 

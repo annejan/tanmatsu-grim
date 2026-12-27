@@ -137,6 +137,7 @@ static uint8_t*              s_jpeg_out;
 static uint8_t*              s_jpeg_other;  // GRIM_FILMZERO: the second of two buffers
 static size_t                s_jpeg_room;
 static uint32_t              s_jpeg_count, s_jpeg_us, s_jpeg_worst, s_jpeg_failed;
+static int64_t               s_jpeg_first, s_jpeg_last;  // when the film's first and last picture were decoded
 
 // The decoder wants a little DMA-capable internal memory, which is nearly
 // gone once the game runs (43 KB free): opened before ScummVM starts
@@ -198,6 +199,10 @@ const uint16_t* grim_port_jpeg(const uint8_t* jpg, unsigned size, int* w, int* h
         return NULL;
     }
     const uint32_t took = (uint32_t)(esp_timer_get_time() - start);
+    if (s_jpeg_count == 0) {
+        s_jpeg_first = start;
+    }
+    s_jpeg_last = start;
     s_jpeg_count++;
     s_jpeg_us += took;
     if (took > s_jpeg_worst) {
@@ -274,7 +279,11 @@ void grim_port_jpeg_close(void) {
     s_jpeg_room  = 0;
     if (s_jpeg_count != 0 || s_jpeg_failed != 0) {
         // No write to the card here: this can be ScummVM's timer task, with a stack of 8 KB.
-        ESP_LOGI(TAG, "film: %u pictures, %u us each, worst %u us, %u not decoded", (unsigned)s_jpeg_count,
+        // The film has 15 pictures a second: fewer decoded in its time means pictures were left out.
+        const uint32_t ms = (uint32_t)((s_jpeg_last - s_jpeg_first) / 1000);
+        ESP_LOGI(TAG, "film: %u pictures in %u ms (%u.%u a second), %u us each, worst %u us, %u not decoded",
+                 (unsigned)s_jpeg_count, (unsigned)ms, (unsigned)(ms ? (s_jpeg_count - 1) * 1000 / ms : 0),
+                 (unsigned)(ms ? ((s_jpeg_count - 1) * 10000 / ms) % 10 : 0),
                  (unsigned)(s_jpeg_count ? s_jpeg_us / s_jpeg_count : 0), (unsigned)s_jpeg_worst, (unsigned)s_jpeg_failed);
     }
     s_jpeg_count = s_jpeg_us = s_jpeg_worst = s_jpeg_failed = 0;

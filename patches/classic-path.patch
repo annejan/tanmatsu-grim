@@ -1785,7 +1785,7 @@ diff -ru -x obj patched.orig/engines/grim/movie/movie.cpp patched/engines/grim/m
  
 diff -ru -x obj patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/movie/smush.cpp
 --- patched.orig/engines/grim/movie/smush.cpp	2026-12-26 15:13:13.162777743 +0100
-+++ patched/engines/grim/movie/smush.cpp	2026-12-26 15:29:44.670216811 +0100
++++ patched/engines/grim/movie/smush.cpp	2026-12-27 06:06:05.215537794 +0100
 @@ -27,6 +27,304 @@
  
  #include "video/theora_decoder.h"
@@ -2122,7 +2122,7 @@ diff -ru -x obj patched.orig/engines/grim/movie/smush.cpp patched/engines/grim/m
 +		baseName.erase(baseName.size() - 4);
 +		baseName.toLowercase();
 +		Common::SeekableReadStream *film = SearchMan.createReadStreamForMember(
-+			Common::Path("films").appendComponent(baseName + ".avi"));
++			Common::Path(getenv("GRIM_FILMS") ? getenv("GRIM_FILMS") : "films").appendComponent(baseName + ".avi")); // GRIM_FILMS: another folder, to try a second set
 +		success = film && _theoraDecoder->loadStream(film);
 +		if (success) {
 +			_videoDecoder = _theoraDecoder;

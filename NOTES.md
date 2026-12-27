@@ -1180,8 +1180,11 @@ layout does (17.11, 18.34, 21.65, 24.84 M).
 Not done: switching the option off by itself in heavy sets. The slot
 must first show what it costs there.
 
-The badge build compiles: debug app 2,290,768 bytes, plugin 3,336,416
-of 3,538,944 (202,528 free).
+The badge build compiles: debug app 2,290,960 bytes, plugin 3,336,512
+of 3,538,944 (202,432 free). It has two switches more for the slot:
+`GRIM_FILMS=<folder>` takes the films from another folder of `/sd/grim`
+(tested on the PC), and the console's film line now gives the pictures
+a second.
 
 ### Slot plan for `nicer` (about 25 minutes, silent)
 
@@ -1209,12 +1212,13 @@ the console and `/sd/grim/last.txt`, one camera picture.
    wrongly. Timed run again in the office and the casino: turns a
    second, the wait at a camera change, free PSRAM (expected 1.7 MB
    less). Decide from that whether it may be the default in light sets.
-5. **Large films** (5 min). `GRIM_FILMS=films-large` is not a switch
-   yet: rename the folders for this step, and back after it. The intro
-   from the start: pictures a second from the console's film line
-   (wanted 15), sound in step at the end of the intro (by the
-   microphone only if the slot is not silent; else the film line's
-   late count), subtitle readable. Then once with `GRIM_FILMZERO=1`:
+5. **Large films** (5 min). A line `GRIM_FILMS=films-large` in
+   `/sd/grim/switches.txt` for this step; take it out after. The intro
+   from the start: the console's line "film: N pictures in M ms (R a
+   second)" at its end (wanted: 15.0, and N equal to the film's 658;
+   fewer means pictures were left out to keep up with the sound), the
+   subtitle readable. Sound in step cannot be heard in a silent slot:
+   the picture count is the measure. Then once with `GRIM_FILMZERO=1`:
    picture intact, time a picture.
 6. **Text and keys** (2 min). A line of speech at 150 %: readable in the
    camera picture. F2, F3 notices. If a pad or mouse is plugged in: A,

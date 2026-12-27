@@ -201,6 +201,8 @@ static void set_engine_switches(void) {
     // "GRIM_NAME=" takes it away. Other lines are not read.
     //   GRIM_FILMHALF=1  a 640x480 film is halved to the game's picture, as before
     //   GRIM_FONTPCT=100 the text of speech at the game's own size
+    //   GRIM_FILMS=films-large  the films come from that folder of /sd/grim
+    //   GRIM_NICE=1      "Picture: nice" from the start
     //   GRIM_FILMZERO=1  a 640x480 film goes to the panel without a copy
     FILE* f = fopen(SCUMMVM_DIR "/switches.txt", "r");
     if (f != NULL) {
