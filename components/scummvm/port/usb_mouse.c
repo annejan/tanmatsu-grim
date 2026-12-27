@@ -87,3 +87,41 @@ bool usb_mouse_poll(int* dx, int* dy, int* wheel, uint8_t* buttons, uint8_t* cha
     scroll   = state.mouse_scroll;
     return true;
 }
+
+// A USB gamepad: the left stick as -127..127 each way (128 is the middle of the byte that
+// badge_hid gives) and the buttons as the bits of usb_mouse.h. False when no pad is in:
+// the caller lets go of everything then. Only the names that badge_hid gets right on an
+// ordinary pad are used one by one (A, B, X, Y, Select, Start, the D-pad); the shoulder
+// buttons, triggers and stick clicks are one bit together, because their names differ
+// between pads.
+bool usb_pad_poll(int* lx, int* ly, uint32_t* buttons) {
+    *lx      = 0;
+    *ly      = 0;
+    *buttons = 0;
+    if (!started) {
+        return false;
+    }
+    badge_hid_state_t state;
+    badge_hid_get_state(&state);
+    if (!state.gamepad_seen || !state.gamepad.valid) {
+        return false;
+    }
+    const gamepad_report_t* pad = &state.gamepad;
+    *lx                         = (int)pad->lx - 128;
+    *ly                         = (int)pad->ly - 128;
+    uint32_t b                  = 0;
+    if (pad->buttons.a) b |= USB_PAD_A;
+    if (pad->buttons.b) b |= USB_PAD_B;
+    if (pad->buttons.x) b |= USB_PAD_X;
+    if (pad->buttons.y) b |= USB_PAD_Y;
+    if (pad->buttons.select) b |= USB_PAD_SELECT;
+    if (pad->buttons.start) b |= USB_PAD_START;
+    if (pad->buttons.l1 || pad->buttons.r1 || pad->buttons.l2 || pad->buttons.r2 || pad->buttons.l3 || pad->buttons.r3)
+        b |= USB_PAD_SHOULDER;
+    if (pad->dpad_up) b |= USB_PAD_UP;
+    if (pad->dpad_down) b |= USB_PAD_DOWN;
+    if (pad->dpad_left) b |= USB_PAD_LEFT;
+    if (pad->dpad_right) b |= USB_PAD_RIGHT;
+    *buttons = b;
+    return true;
+}

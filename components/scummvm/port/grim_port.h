@@ -17,10 +17,13 @@ extern "C" {
 /// Called when the engine has read all waiting events: once per turn of its
 /// main loop. The plugin sets it (port/grim_test.cpp).
 extern void (*grim_port_loop_hook)(void);
-// The port's own keys, set by the engine plugin: 2 = F2 (save), 3 = F3
-// (load), 9 = the power button (leave). The Remastered edition's own menu needs its overlay pictures,
+// The port's own keys, set by the engine plugin: 1 = F1 or the pad's Select (the keys of the
+// device used last), 2 = F2 (save), 3 = F3 (load), 4 = Tab (tank or modern walking),
+// 9 = the power button (leave). The Remastered edition's own menu needs its overlay pictures,
 // which this build leaves out.
 extern void (*grim_port_key_hook)(int key);
+/// The device used last: 0 the keys, 1 a gamepad, 2 a mouse. The help shows its keys.
+extern volatile int grim_port_device;
 
 /// Pictures shown, and the time updateScreen() took for them, in microseconds.
 extern volatile uint32_t grim_port_pictures;

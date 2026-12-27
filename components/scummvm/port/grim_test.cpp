@@ -33,6 +33,7 @@ extern uint32 g_scoutJobUs, g_scoutJoinUs;
 
 namespace Grim {
 extern const char *g_scoutNotice;
+int scoutWalkMode(int tank); // 1 tank, 0 modern, -1 asks; answers what it is now
 }
 
 namespace {
@@ -370,6 +371,22 @@ void portKey(int key) {
         }
         s_leaveUntil = g_system->getMillis() + 5000;
         notice("Leave? Power button again", 5000);
+    } else if (key == 4) {
+        // Tab: the other way of walking. The scripts keep it in the registry (scummvm.ini).
+        if (film) {
+            return;
+        }
+        int now = Grim::scoutWalkMode(Grim::scoutWalkMode(-1) ? 0 : 1);
+        notice(now ? "Walking: tank (Tab changes)" : "Walking: modern (Tab changes)", 3000);
+    } else if (key == 1) {
+        // F1 or Select: the main keys of the device used last. A line for now; the help
+        // screen comes with the menu.
+        static const char *const kHelp[3] = {
+            "Enter use E look P take I items",
+            "A use X look B take Y items",
+            "Left use Right look Middle take",
+        };
+        notice(kHelp[grim_port_device >= 0 && grim_port_device <= 2 ? grim_port_device : 0], 6000);
     } else if (key == 2) {
         if (film) {
             notice("No saving during a film", 2500); // Esc skips it

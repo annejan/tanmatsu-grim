@@ -10,6 +10,8 @@ D=$(cd $(dirname $0) && pwd)
 # allocations, and a name of another length moves every later block (see fixedBreak() in hook.cpp).
 rm -f $R/sp-bin && cp ${BIN:-$D/../build-host/scummvm-float} $R/sp-bin
 cp ${SCRIPT:-$D/sp.txt} $R/sp-script.txt
+# and the same settings each time: a run that changes one (the walking mode) writes it to the file
+[ -f $R/scummvm.ini.clean ] && cp $R/scummvm.ini.clean $R/home/scummvm.ini
 # The environment too: its size moves the stack, and with it the pictures of a run (found on
 # 2026-12-27: the same binary gave other pictures with BIN= set than without). So the run gets
 # an environment of its own: the switches above, and any other GRIM_ variable of the caller.

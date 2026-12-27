@@ -38,7 +38,7 @@ namespace Grim { extern const char *g_scoutNotice; }
 #include "engines/grim/grim.h"
 #include "engines/grim/actor.h"
 #include "engines/grim/set.h"
-namespace Grim { int scoutWalkMode(int tank); }
+namespace Grim { int scoutWalkMode(int tank); int scoutMouseShape(); }
 #include "engines/engine.h"
 #include "common/error.h"
 
@@ -449,6 +449,10 @@ void endOfFrame() {
 				ev.mouse.y = my * g_system->getHeight() / 480;
 			}
 			g_system->getEventManager()->pushEvent(ev);
+		} else if (l.cmd == "hover") {
+			// hover <note>: the shape of the mouse pointer now (-1 hidden, 0 plain, 1 a thing, 2 to 5 arrows)
+			if (g_log)
+				fprintf(g_log, "hover %ld shape %d %s\n", g_frame, Grim::scoutMouseShape(), l.arg.c_str());
 		} else if (l.cmd == "walkmode") {
 			// walkmode 0|1: modern or tank, as the port's menu sets it
 			int now = Grim::scoutWalkMode(atoi(l.arg.c_str()));

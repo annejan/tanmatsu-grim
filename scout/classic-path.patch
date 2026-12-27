@@ -334,16 +334,25 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  void GfxTinyGL::releaseMovieFrame() {
 diff -ru -x obj patched.orig/engines/grim/grim_controls.cpp patched/engines/grim/grim_controls.cpp
 --- patched.orig/engines/grim/grim_controls.cpp	2026-12-27 04:36:14.512418677 +0100
-+++ patched/engines/grim/grim_controls.cpp	2026-12-27 04:37:19.151368312 +0100
-@@ -24,6 +24,7 @@
++++ patched/engines/grim/grim_controls.cpp	2026-12-27 04:51:26.693344191 +0100
+@@ -24,6 +24,16 @@
  #include "engines/grim/lua.h"
  #include "engines/grim/grim.h"
  #include "engines/grim/debugger.h"
 +#include "engines/grim/lua/lua.h" // scout
++#include "engines/grim/actor.h"     // scout: the mouse
++#include "engines/grim/set.h"
++#include "engines/grim/sector.h"
++#include "engines/grim/resource.h"
++#include "engines/grim/gfx_base.h"
++#include "common/system.h"
++#include "common/stream.h"
++#include "graphics/cursorman.h"
++#include "common/config-manager.h"
  
  namespace Grim {
  
-@@ -319,6 +320,50 @@
+@@ -319,6 +329,374 @@
  		_controlsState[key.keycode] = false;
  }
  
@@ -388,13 +397,337 @@ diff -ru -x obj patched.orig/engines/grim/grim_controls.cpp patched/engines/grim
 +	lua_Object m = lua_getglobal("MarioControl");
 +	int now = lua_isnil(m) ? 1 : 0;
 +	lua_endblock();
++	if (tank >= 0 && now == tank) {
++		// The game is started as "grim:grim", with settings that are not written; the
++		// application's own are, and the registry reads them when the game's has none.
++		ConfMan.set("movement", now ? "Character" : "Camera", Common::ConfigManager::kApplicationDomain);
++		ConfMan.flushToDisk();
++	}
 +	return now;
++}
++
++// ---- scout: the mouse --------------------------------------------------------------------
++//
++// The Remastered edition has a file <set>.hot for each set: for every camera the things to
++// point at as polygons in the 640x480 picture, each with the text id of its object (or a
++// place to walk to) and a pointer shape. Its scripts do the rest with a wheel of verb
++// pictures that this path does not load, so the buttons choose the verb here: left walks
++// there and uses, right looks, middle picks up. A click on nothing walks to that place on
++// the floor. The scripts' own WalkToObject() and WalkPath() do the walking.
++
++struct ScoutHot {
++	int setup;
++	bool walk;       // a place to walk to, not an object
++	int shape;       // 1 a thing, 2 to 5 an arrow up, down, left, right
++	Common::String name, id;
++	Math::Vector3d path[2];
++	int numPath;
++	Common::Array<Common::Point> region;
++};
++
++static Common::Array<ScoutHot> *s_hots;
++static Common::String s_hotSet;
++static uint32 s_mouseSeen;      // when the mouse last moved or clicked; 0: the pointer is hidden
++static int s_mouseShape = -1;   // of the pointer now
++static const ScoutHot *s_hover; // under the pointer now
++
++static void scoutLoadHots(const Common::String &setName) {
++	if (!s_hots)
++		s_hots = new Common::Array<ScoutHot>();
++	s_hots->clear();
++	s_hover = nullptr;
++	s_hotSet = setName;
++	Common::String name = setName;
++	if (name.size() > 4)
++		name = Common::String(name.c_str(), name.size() - 4);
++	name += ".hot";
++	Common::SeekableReadStream *in = g_resourceloader->openNewStreamFile(name);
++	if (!in)
++		return;
++	int setup = -1;
++	while (!in->eos()) {
++		Common::String line = in->readLine();
++		line.trim();
++		const char *l = line.c_str();
++		int n;
++		if (sscanf(l, "setup %d:", &n) == 1) {
++			setup = n;
++		} else if (!strncmp(l, "hotspot ", 8)) {
++			ScoutHot h;
++			h.setup = setup;
++			h.walk = false;
++			h.shape = 1;
++			h.numPath = 0;
++			h.name = l + 8;
++			s_hots->push_back(h);
++		} else if (s_hots->empty()) {
++			continue;
++		} else if (!strncmp(l, "id ", 3)) {
++			s_hots->back().id = l + 3;
++		} else if (!strncmp(l, "type ", 5)) {
++			s_hots->back().walk = !strcmp(l + 5, "walk");
++			if (strcmp(l + 5, "walk") && strcmp(l + 5, "object"))
++				s_hots->back().setup = -2; // one that follows an actor, or a special one: not here
++		} else if (!strncmp(l, "cursor ", 7)) {
++			static const char *const kShapes[] = { "arrow_up", "arrow_down", "arrow_left", "arrow_right" };
++			for (int i = 0; i < 4; i++)
++				if (!strcmp(l + 7, kShapes[i]))
++					s_hots->back().shape = 2 + i;
++		} else if (!strncmp(l, "path ", 5) || !strncmp(l, "region ", 7)) {
++			bool path = l[0] == 'p';
++			ScoutHot &h = s_hots->back();
++			for (const char *q = strchr(l, '('); q; q = strchr(q + 1, '(')) {
++				float x = 0, y = 0, z = 0;
++				if (path && sscanf(q, "(%f %f %f)", &x, &y, &z) == 3 && h.numPath < 2)
++					h.path[h.numPath++] = Math::Vector3d(x, y, z);
++				else if (!path && sscanf(q, "(%f %f)", &x, &y) == 2)
++					h.region.push_back(Common::Point((int16)x, (int16)y));
++			}
++		}
++	}
++	delete in;
++}
++
++// The hot spot of this camera at a place in the 640x480 picture.
++static const ScoutHot *scoutHotAt(int x, int y) {
++	Set *set = g_grim->getCurrSet();
++	if (!set)
++		return nullptr;
++	if (set->getName() != s_hotSet)
++		scoutLoadHots(set->getName());
++	int setup = set->getSetup();
++	for (uint i = 0; i < s_hots->size(); i++) {
++		const ScoutHot &h = (*s_hots)[i];
++		if (h.setup != setup || h.region.size() < 3)
++			continue;
++		bool in = false;
++		for (uint a = 0, b = h.region.size() - 1; a < h.region.size(); b = a++) {
++			const Common::Point &p = h.region[a], &q = h.region[b];
++			if ((p.y > y) != (q.y > y) && x < (q.x - p.x) * (y - p.y) / (float)(q.y - p.y) + p.x)
++				in = !in;
++		}
++		if (in)
++			return &h;
++	}
++	return nullptr;
++}
++
++// The place on the floor behind a point of the picture: the camera's ray through it, cut
++// with the walk planes; when it meets none, the nearest floor to where it passes at the
++// height of the actor's feet.
++static bool scoutFloorAt(int x, int y, Math::Vector3d &out) {
++	Set *set = g_grim->getCurrSet();
++	Actor *actor = g_grim->getSelectedActor();
++	if (!set || !actor || !set->getCurrSetup())
++		return false;
++	Set::Setup *cam = set->getCurrSetup();
++	Math::Vector3d fwd = cam->_interest - cam->_pos;
++	if (fwd.getMagnitude() == 0)
++		return false;
++	fwd.normalize();
++	Math::Vector3d upv(0, 0, 1);
++	if (cam->_pos.x() == cam->_interest.x() && cam->_pos.y() == cam->_interest.y())
++		upv = Math::Vector3d(0, 1, 0);
++	Math::Vector3d right = Math::Vector3d::crossProduct(fwd, upv);
++	right.normalize();
++	Math::Vector3d up = Math::Vector3d::crossProduct(right, fwd);
++	float t = tanf(cam->_fov / 2 * (float)(M_PI / 180));
++	float cx = (x / 320.0f - 1) * t, cy = (1 - y / 240.0f) * t * 0.75f;
++	float roll = cam->_roll * (float)(M_PI / 180); // the picture is turned by -roll round the view axis
++	float rx = cx * cosf(roll) - cy * sinf(roll), ry = cx * sinf(roll) + cy * cosf(roll);
++	Math::Vector3d dir = fwd + right * rx + up * ry;
++
++	float best = 1e30f;
++	for (int i = 0; i < set->getSectorCount(); i++) {
++		Sector *sec = set->getSectorBase(i);
++		if (!sec || !(sec->getType() & Sector::WalkType) || !sec->isVisible() || sec->getNumVertices() < 3)
++			continue;
++		Math::Vector3d n = sec->getNormal();
++		float d = Math::Vector3d::dotProduct(dir, n);
++		if (fabsf(d) < 1e-6f)
++			continue;
++		float k = Math::Vector3d::dotProduct(sec->getVertices()[0] - cam->_pos, n) / d;
++		if (k <= 0 || k >= best)
++			continue;
++		Math::Vector3d p = cam->_pos + dir * k;
++		if (sec->isPointInSector(p)) {
++			best = k;
++			out = p;
++		}
++	}
++	if (best < 1e30f)
++		return true;
++	if (fabsf(dir.z()) < 1e-6f)
++		return false;
++	float k = (actor->getPos().z() - cam->_pos.z()) / dir.z();
++	if (k <= 0)
++		return false;
++	Sector *sec = nullptr;
++	set->findClosestSector(cam->_pos + dir * k, &sec, &out);
++	return sec != nullptr;
++}
++
++// What the player is doing, asked of the scripts: 1 a cut scene, 2 walking about,
++// 3 the inventory, 4 something else with keys of its own (a dialogue).
++static int scoutState() {
++	if (g_grim->getMode() != GrimEngine::NormalMode)
++		return 0;
++	g_grim->debugLua("scoutr = 4 if cutSceneLevel > 0 then scoutr = 1 elseif system.buttonHandler == SampleButtonHandler "
++	                 "then scoutr = 2 elseif system.currentSet and inv_sets and inv_sets[system.currentSet] then scoutr = 3 end");
++	lua_beginblock();
++	lua_Object r = lua_getglobal("scoutr");
++	int state = lua_isnumber(r) ? (int)lua_getnumber(r) : 0;
++	lua_pushnil();
++	lua_setglobal("scoutr");
++	lua_endblock();
++	return state;
++}
++
++static void scoutPointer(int shape) {
++	// 11x11: '#' black, 'o' white. 0 the plain pointer, 1 over a thing, 2 an arrow up.
++	static const char *const kArt[3] = {
++		"#.........." "##........." "#o#........" "#oo#......." "#ooo#......" "#oooo#....."
++		"#ooooo#...." "#oooooo#..." "#ooo#####.." "#o##......." "##.........",
++		"....###...." "..##ooo##.." ".#oo###oo#." ".#o#...#o#." "#o#..#..#o#" "#o#.#o#.#o#"
++		"#o#..#..#o#" ".#o#...#o#." ".#oo###oo#." "..##ooo##.." "....###....",
++		".....#....." "....#o#...." "...#ooo#..." "..#ooooo#.." ".#ooooooo#." "####ooo####"
++		"...#ooo#..." "...#ooo#..." "...#ooo#..." "...#ooo#..." "...#####...",
++	};
++	if (shape == s_mouseShape)
++		return;
++	s_mouseShape = shape;
++	if (shape < 0) {
++		CursorMan.showMouse(false);
++		return;
++	}
++	Graphics::PixelFormat format = g_system->getScreenFormat();
++	if (format.bytesPerPixel != 2)
++		return;
++	uint16 pix[121];
++	const uint16 key = format.RGBToColor(255, 0, 255);
++	const char *art = kArt[shape > 1 ? 2 : shape];
++	for (int y = 0; y < 11; y++)
++		for (int x = 0; x < 11; x++) {
++			// the arrow up, turned: down, left, right
++			int sx = x, sy = y;
++			if (shape == 3) { sy = 10 - y; }
++			if (shape == 4) { sx = y; sy = x; }
++			if (shape == 5) { sx = y; sy = 10 - x; }
++			char c = art[sy * 11 + sx];
++			pix[y * 11 + x] = c == '#' ? format.RGBToColor(0, 0, 0) : c == 'o' ? format.RGBToColor(255, 255, 255) : key;
++		}
++	static const int8 kHot[6][2] = { {0, 0}, {5, 5}, {5, 0}, {5, 10}, {0, 5}, {10, 5} };
++	CursorMan.replaceCursor(pix, 11, 11, kHot[shape][0], kHot[shape][1], key, &format);
++	CursorMan.showMouse(true);
++}
++
++// Where the pointer is in the 640x480 picture.
++static void scoutMousePos(int &x, int &y) {
++	x = g_grim->_cursorX * 640 / MAX<int>(1, g_system->getWidth());
++	y = g_grim->_cursorY * 480 / MAX<int>(1, g_system->getHeight());
++}
++
++int scoutMouseShape() { return s_mouseShape; } // for the test harness
++
++void scoutMouseHide() {
++	s_mouseSeen = 0;
++	s_hover = nullptr;
++	scoutPointer(-1);
++}
++
++// Once a turn of the main loop: the pointer's shape, and away with it after 3 s of rest.
++// Gives the name to write and where (in the 640x480 picture), or nullptr.
++const char *scoutMouseFrame(int *tx, int *ty) {
++	if (s_mouseSeen == 0)
++		return nullptr;
++	if (g_system->getMillis() - s_mouseSeen > 3000 || g_grim->getMode() != GrimEngine::NormalMode) {
++		scoutMouseHide();
++		return nullptr;
++	}
++	int x, y;
++	scoutMousePos(x, y);
++	s_hover = scoutHotAt(x, y);
++	scoutPointer(s_hover ? s_hover->shape : 0);
++	if (!s_hover || s_hover->walk)
++		return nullptr;
++	int w = s_hover->name.size() * 22 + 8; // drawEmergString: up to 11 render pixels a letter
++	*tx = CLIP<int>(x - w / 2, 4, 636 - w);
++	*ty = y > 60 ? y - 44 : y + 30;
++	return s_hover->name.c_str();
++}
++
++void scoutMouseMoved() {
++	s_mouseSeen = MAX<uint32>(1, g_system->getMillis());
++}
++
++// A key press and release, as if from the keyboard.
++static void scoutTap(GrimEngine *, Common::KeyCode code) {
++	Common::Event ev;
++	ev.kbd = Common::KeyState(code, code < 128 ? (uint16)code : 0);
++	ev.type = Common::EVENT_KEYDOWN;
++	g_system->getEventManager()->pushEvent(ev);
++	ev.type = Common::EVENT_KEYUP;
++	g_system->getEventManager()->pushEvent(ev);
++}
++
++// button: 1 left, 2 right, 3 middle, 4 the wheel up, 5 the wheel down
++void scoutMouseClick(int button) {
++	scoutMouseMoved();
++	int state = scoutState();
++	if (state != 2) {
++		// No pointing here. Left chooses (Enter) or ends a spoken line, right is Escape,
++		// the wheel turns the inventory and moves in a dialogue.
++		if (g_grim->getMode() == GrimEngine::SmushMode || g_grim->getMode() == GrimEngine::NormalMode) {
++			if (button == 1)
++				scoutTap(g_grim, state == 1 ? Common::KEYCODE_PERIOD : Common::KEYCODE_RETURN);
++			else if (button == 2)
++				scoutTap(g_grim, Common::KEYCODE_ESCAPE);
++			else if (button >= 4 && state == 3)
++				scoutTap(g_grim, button == 4 ? Common::KEYCODE_LEFT : Common::KEYCODE_RIGHT);
++			else if (button >= 4 && state == 4)
++				scoutTap(g_grim, button == 4 ? Common::KEYCODE_UP : Common::KEYCODE_DOWN);
++		}
++		return;
++	}
++	if (button >= 4)
++		return;
++	int x, y;
++	scoutMousePos(x, y);
++	const ScoutHot *h = scoutHotAt(x, y);
++	Common::String lua;
++	if (h && !h->walk) {
++		if (h->id.contains('"') || h->id.contains('\\'))
++			return;
++		// left on a way out walks out, as the scripts' own click does
++		lua = Common::String::format("local o = marker_lookup and marker_lookup[\"%s\"] "
++		        "if o and (o.touchable or o.mouse_touch) then local v = \"%s\" "
++		        "if v == \"use\" and o.walkOut then v = \"walkOut\" end WalkToObject(o, v, FALSE) end",
++		        h->id.c_str(), button == 1 ? "use" : button == 2 ? "lookAt" : "pickUp");
++	} else if (button == 1) {
++		Math::Vector3d p[2];
++		int n = 0;
++		if (h) {
++			for (; n < h->numPath; n++)
++				p[n] = h->path[n];
++		} else if (scoutFloorAt(x, y, p[0])) {
++			n = 1;
++		}
++		if (n == 0)
++			return;
++		lua = "WalkPath({";
++		for (int i = 0; i < n; i++)
++			lua += Common::String::format("{x=%f,y=%f,z=%f},", p[i].x(), p[i].y(), p[i].z());
++		lua += "}, 0, FALSE)";
++	} else {
++		return;
++	}
++	g_grim->debugLua(lua);
 +}
 +
  void GrimEngine::handleJoyAxis(byte axis, int16 position) {
  	if (axis > NUM_JOY_AXES)
  		return;
-@@ -327,16 +372,22 @@
+@@ -327,16 +705,22 @@
  	if (!_controlsEnabled[keycode])
  		return;
  
@@ -424,7 +757,7 @@ diff -ru -x obj patched.orig/engines/grim/grim_controls.cpp patched/engines/grim
  		LuaObjects objects;
  		objects.add(keycode);
  		objects.add(fpos);
-@@ -364,7 +415,17 @@
+@@ -364,7 +748,17 @@
  	if (button > NUM_JOY_BUTTONS)
  		return;
  
@@ -445,7 +778,7 @@ diff -ru -x obj patched.orig/engines/grim/grim_controls.cpp patched/engines/grim
  
 diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
 --- patched.orig/engines/grim/grim.cpp	2026-12-26 02:39:28.336831662 +0100
-+++ patched/engines/grim/grim.cpp	2026-12-26 15:20:27.253092326 +0100
++++ patched/engines/grim/grim.cpp	2026-12-27 04:47:32.721817464 +0100
 @@ -1,3 +1,4 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
  /* ScummVM - Graphic Adventure Engine
@@ -474,26 +807,75 @@ diff -ru -x obj patched.orig/engines/grim/grim.cpp patched/engines/grim/grim.cpp
  	}
  
  	if (getGameType() == GType_MONKEY4 && getGameLanguage() == Common::Language::ZH_TWN) {
-@@ -966,6 +970,8 @@
+@@ -966,6 +970,12 @@
  	_currSet->drawBitmaps(ObjectState::OBJSTATE_OVERLAY);
  }
  
++void scoutMouseHide();
++void scoutMouseMoved();
++void scoutMouseClick(int button);
++const char *scoutMouseFrame(int *tx, int *ty);
 +const char *g_scoutNotice = nullptr; // scout: set by the port (port/grim_test.cpp)
 +
  void GrimEngine::doFlip() {
  	_frameCounter++;
  	// When possible, flip the buffer
-@@ -976,6 +982,9 @@
+@@ -976,6 +986,15 @@
  		return;
  	}
  
 +	if (g_scoutNotice && _mode != DrawMode) // scout: in render pixels, 10 a letter
 +		g_driver->drawEmergString(4, 4, g_scoutNotice, Color(255, 255, 0));
++	{ // scout: the name of the thing under the mouse pointer
++		int tx = 0, ty = 0;
++		const char *name = scoutMouseFrame(&tx, &ty);
++		if (name && _mode != DrawMode)
++			g_driver->drawEmergString(tx * g_system->getWidth() / 640, ty * g_system->getHeight() / 480, name, Color(255, 255, 255));
++	}
 +
  	if (_showFps && _mode != DrawMode)
  		g_driver->drawEmergString(550, 25, _fps, Color(255, 255, 255));
  
-@@ -1527,7 +1536,15 @@
+@@ -1111,25 +1130,23 @@
+ 			if (type == Common::EVENT_JOYBUTTON_DOWN || type == Common::EVENT_JOYBUTTON_UP)
+ 				handleJoyButton(type, event.joystick.button);
+ 
+-			if (type == Common::EVENT_LBUTTONUP) {
+-				_cursorX = event.mouse.x;
+-				_cursorY = event.mouse.y;
+-				Common::KeyState k;
+-				k.keycode = (Common::KeyCode)KEYCODE_MOUSE_B1;
+-				handleControls(Common::EVENT_KEYUP, k);
+-			}
+-			if (type == Common::EVENT_LBUTTONDOWN) {
+-				_cursorX = event.mouse.x;
+-				_cursorY = event.mouse.y;
+-				Common::KeyState k;
+-				k.keycode = (Common::KeyCode)KEYCODE_MOUSE_B1;
+-				handleControls(Common::EVENT_KEYDOWN, k);
++			// scout: the mouse is the port's own (grim_controls.cpp); the scripts' click handler
++			// needs the Remastered verb pictures. Keys and the pad put the pointer away.
++			if (type == Common::EVENT_KEYDOWN || type == Common::EVENT_JOYBUTTON_DOWN || type == Common::EVENT_JOYAXIS_MOTION)
++				scoutMouseHide();
++			if (type == Common::EVENT_LBUTTONDOWN || type == Common::EVENT_RBUTTONDOWN || type == Common::EVENT_MBUTTONDOWN ||
++			    type == Common::EVENT_WHEELUP || type == Common::EVENT_WHEELDOWN) {
++				if (type != Common::EVENT_WHEELUP && type != Common::EVENT_WHEELDOWN) {
++					_cursorX = event.mouse.x;
++					_cursorY = event.mouse.y;
++				}
++				scoutMouseClick(type == Common::EVENT_LBUTTONDOWN ? 1 : type == Common::EVENT_RBUTTONDOWN ? 2 :
++				                type == Common::EVENT_MBUTTONDOWN ? 3 : type == Common::EVENT_WHEELUP ? 4 : 5);
+ 			}
+ 			if (type == Common::EVENT_MOUSEMOVE) {
+ 				_cursorX = event.mouse.x;
+ 				_cursorY = event.mouse.y;
+-				handleMouseAxis(0, _cursorX);
+-				handleMouseAxis(1, _cursorY);
++				scoutMouseMoved();
+ 			}
+ 			if (type == Common::EVENT_SCREEN_CHANGED) {
+ 				handleUserPaint();
+@@ -1527,7 +1544,15 @@
  }
  
  void GrimEngine::setSet(const char *name) {

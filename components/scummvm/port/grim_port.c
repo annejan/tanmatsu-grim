@@ -20,6 +20,7 @@ static char const TAG[] = "grim";
 
 void (*grim_port_loop_hook)(void);
 void (*grim_port_key_hook)(int key);
+volatile int grim_port_device;
 volatile uint32_t grim_port_pictures;
 volatile uint32_t grim_port_present_us;
 

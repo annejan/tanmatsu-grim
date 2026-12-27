@@ -145,10 +145,18 @@ void TanmatsuEvents::pumpKeyboard() {
                     }
                     break;
                 }
+                grim_port_device = 0;
                 if (code == BSP_INPUT_SCANCODE_F2 || code == BSP_INPUT_SCANCODE_F3) {
                     // Grim Fandango: save and load, without the game's menu
                     if (!released && grim_port_key_hook != nullptr) {
                         grim_port_key_hook(code == BSP_INPUT_SCANCODE_F2 ? 2 : 3);
+                    }
+                    break;
+                }
+                if (code == BSP_INPUT_SCANCODE_F1 || code == BSP_INPUT_SCANCODE_TAB) {
+                    // F1: the keys of the device used last. Tab: tank or modern walking.
+                    if (!released && grim_port_key_hook != nullptr) {
+                        grim_port_key_hook(code == BSP_INPUT_SCANCODE_F1 ? 1 : 4);
                     }
                     break;
                 }
@@ -285,6 +293,7 @@ void TanmatsuEvents::pumpMouse() {
     if (!usb_mouse_poll(&dx, &dy, &wheel, &buttons, &changed)) {
         return;
     }
+    grim_port_device = 2;
     _mouseRestX += dx;
     _mouseRestY += dy;
     const int mx = _mouseRestX / 2;
@@ -323,6 +332,53 @@ void TanmatsuEvents::pumpMouse() {
     if (wheel < 0) queueButton(Common::EVENT_WHEELDOWN);
 }
 
+// A USB gamepad, as ScummVM's joystick events: the engine hands them to the game's scripts
+// (patches/classic-path.patch, grim_controls.cpp: which button does what, the stick as a
+// fraction). Start and Select are the port's: Escape and the help. A pad that is taken out
+// reads as all let go.
+void TanmatsuEvents::pumpPad() {
+    int      lx = 0, ly = 0;
+    uint32_t buttons = 0;
+    usb_pad_poll(&lx, &ly, &buttons);
+    const int axis[2] = {lx, ly};
+    int*      last[2] = {&_padX, &_padY};
+    for (int i = 0; i < 2; i++) {
+        if (axis[i] == *last[i]) {
+            continue;
+        }
+        *last[i] = axis[i];
+        Common::Event event;
+        event.type              = Common::EVENT_JOYAXIS_MOTION;
+        event.joystick.axis     = i;
+        event.joystick.position = axis[i] * 258;  // 127 is all the way
+        _queue.push(event);
+        grim_port_device = 1;
+    }
+    const uint32 changed = buttons ^ _padButtons;
+    _padButtons          = buttons;
+    for (int bit = 0; changed != 0 && bit < 15; bit++) {
+        if (!(changed & (1u << bit))) {
+            continue;
+        }
+        const bool down  = (buttons & (1u << bit)) != 0;
+        grim_port_device = 1;
+        if ((1u << bit) == USB_PAD_START) {
+            queueKey(down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, Common::KEYCODE_ESCAPE, Common::ASCII_ESCAPE);
+            continue;
+        }
+        if ((1u << bit) == USB_PAD_SELECT) {
+            if (down && grim_port_key_hook != nullptr) {
+                grim_port_key_hook(1);
+            }
+            continue;
+        }
+        Common::Event event;
+        event.type            = down ? Common::EVENT_JOYBUTTON_DOWN : Common::EVENT_JOYBUTTON_UP;
+        event.joystick.button = bit;
+        _queue.push(event);
+    }
+}
+
 bool TanmatsuEvents::pollEvent(Common::Event& event) {
     // Every engine asks for events in its main loop: proof of life for the
     // stall watch (port/crashlog.c).
@@ -331,6 +387,7 @@ bool TanmatsuEvents::pollEvent(Common::Event& event) {
         pumpKeyboard();
         pumpPointerKeys();
         pumpMouse();
+        pumpPad();
     }
     if (_queue.empty()) {
         // The engine's main loop has read every event: one turn (grim_port.h).

@@ -171,6 +171,7 @@ private:
     void pumpKeyboard();
     void pumpPointerKeys();
     void pumpMouse();
+    void pumpPad();
     void queueKey(Common::EventType type, Common::KeyCode code, uint16 ascii);
     void queueButton(Common::EventType type);
 
@@ -182,4 +183,6 @@ private:
     float  _restX = 0.0f, _restY = 0.0f;  // fractions of a pixel not moved yet
     int    _mouseRestX = 0, _mouseRestY = 0;
     uint8_t _mouseButtons = 0;  // of the USB mouse, at the last poll
+    uint32 _padButtons = 0;     // of the USB gamepad, at the last poll
+    int    _padX = 0, _padY = 0;
 };

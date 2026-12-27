@@ -73,8 +73,40 @@ larger picture, another language for the speech).
 | . | skip a line of speech |
 | F2 | save |
 | F3 | load that save |
+| Tab | tank or modern walking |
+| F1 | the main keys of the device used last |
 | Power button | leave: it asks, press it again |
 | Volume keys | volume |
+
+Walking is modern at the start: Manny goes where the arrow points on the
+screen, and keeps his direction through a camera cut until you let go.
+Tab changes to tank walking, the way of 1998: up is forward, left and
+right turn. The choice is kept.
+
+A USB gamepad or mouse can be plugged in and taken out at any time.
+
+| Gamepad | Does |
+|---|---|
+| Left stick | walk; pushed all the way: run |
+| D-pad | walk |
+| A | use, talk; choose |
+| B | pick up, put away |
+| X | look at |
+| Y | inventory |
+| A shoulder button | run |
+| Start | skip a film |
+| Select | the pad's main buttons |
+
+| Mouse | Does |
+|---|---|
+| Left button | walk there; on a thing: walk to it and use it |
+| Right button | look at the thing; in a film or cut scene: skip |
+| Middle button | pick the thing up |
+| Wheel | the inventory's items, the lines of a dialogue |
+
+The pointer shows what it is on: a ring over a thing, with its name, and an
+arrow over a way out. It goes away after three seconds of rest and at any
+key. In a dialogue the left button chooses.
 
 The game's own menu is not there: the Remastered edition draws it with
 pictures this app leaves out. F2, F3 and the power button are the app's own.
