@@ -963,3 +963,13 @@ and Lua 3.1 orders its tables by address): 21.44 M and 26.84 M against
 environment changed the pictures of a run (`BIN=` set or not: other
 hashes, 5 % other cost). `sp.sh` now starts the game with `env -i` and
 its own variables, and copies a clean `scummvm.ini` first.
+
+**The inventory fix alone** is the branch `fix-inventory` (`ba7ae5b`,
+master plus the two changes in `remastered/lua_remastered.cpp`). Built
+on the PC by itself (`build-host/scummvm-fix`): `I` opens the inventory
+and `I` again closes it, no script error; the speed run gives casino
+18.11 M and 17.42 M, docks 21.46 M and 26.83 M, the same picture hash
+as the `nicer` binary (`94e355a8…`). Its pictures differ from the
+baseline's from the docks on for the reason above: the heap starts
+1.2 KB higher. No badge build of this branch was made here; CI makes
+one when it is pushed.
