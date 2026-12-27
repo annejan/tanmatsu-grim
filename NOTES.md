@@ -810,3 +810,90 @@ for and the heap calls each frame.
 - An instruction count on the PC overstates a speed gain on the badge: 16 to 22 % fewer instructions a frame became 10 to 15 % more turns a second with one core. Waits, the copy to the panel and sound are in the turn and do not shrink. Say the PC figure as an upper bound. Source: NOTES.md "Fifth badge test". Badge: yes.
 - A frame buffer dump over JTAG can be black for a good reason: 17 s after the start the game was between two films. Dump twice, some tens of seconds apart, before calling a release build blind. Source: the same. Badge: yes.
 - A workflow copied from a repository with `main` does not run in one with `master`: nothing fails, no run appears. After the first push look for a run, not for a green mark. Source: .github/workflows/build.yml. Badge: no. Belongs: release.md.
+
+## Branch `nicer`: controls, films, screens, shinies (2026-12-27)
+
+The owner asked to make the game nicer to play and to look at. Work is on
+the branch `nicer`, from `5e0d8c3`; the pair on the card (CI build of
+`bf4bb90`) is not touched. PC only until the coordinator gives a slot.
+
+Before figures, `scout/sp.sh nicer-base` (instructions a frame): casino
+standing 16.49 M, walking 18.09 M, docks standing 21.69 M, walking
+24.45 M, picture hash `53479b32…`. Room on the badge: the release plugin
+is 3,292,064 of 3,538,944 bytes (246,880 free), PSRAM never under
+7.31 MB free.
+
+### What was found first
+
+`scout/luadis.py` lists a compiled script of the game (Lua 3.1 chunks,
+strings stored inverted). With it the 818 scripts of the owner's copy
+were read. The Remastered scripts already hold nearly all that was asked:
+
+- **Modern and tank walking are both in `_controls.lua`**
+  (`MarioStyleControl`, `TombRaiderControl`). The setting is the registry
+  value `MovementMode`: `Character` is tank, anything else is modern. The
+  port has run in modern mode since build 1 (`MarioControl` is 1 in
+  Manny's office; measured with a probe script). Nobody chose that.
+- **The rule at a camera cut is in the scripts too** (`_sets.lua`,
+  `CheckForMaintainedHeadingBreak_*`): the old camera's direction is held
+  until no direction is pressed or the stick has moved more than 30
+  degrees. They hand the held direction to `WalkActorVector` as
+  parameters 6 to 8. ScummVM 2026.4.0 reads only the first four, so today
+  Manny turns round at a cut. Ours to write: about 20 lines.
+- **A controller is mapped by the scripts** (`enable_joystick_controls`:
+  stick, buttons 1 to 12 for use, pick up, look, inventory, run, menu,
+  skip). The engine takes ScummVM's joystick events and passes them on,
+  but cuts the stick to -1, 0 or 1. The backend sends no joystick event
+  at all: `badge_hid` reads a pad, nothing asks it. Ours: the events,
+  the stick as a fraction, run when it is pushed far.
+- **Mouse.** `_mouse.lua` has hover, click, walk to an object, walk to a
+  floor point and the verb choice. The data has 120 `.hot` files: for
+  each camera of a set the hot spots as polygons in 640x480, with the
+  object's text id, a kind (object or walk), a pointer shape and a walk
+  target. ScummVM has stubs only: it never reads a `.hot` file,
+  `QueryActiveHotspots` tests an empty list, `SetCursor`, `ShowCursor`,
+  `GetFloorWalkPos`, `UpdateHotspot` and the verb buttons
+  (`UpdateUIButtons`, overlays) do nothing, and no pointer is drawn.
+  Ours: the reader, the test, the pointer, and the three verbs.
+  What cannot be done well: the Remastered verb wheel and its pictures
+  (they are overlay images that the classic path does not load). In its
+  place: left button walks or uses, right button looks, middle button or
+  both pick up; the name of the thing under the pointer as a line of
+  text.
+- **The game's own menu** (`menu_*.lua`) is drawn with overlay pictures
+  and TrueType text that this engine does not have. It stays out; the
+  port gets its own small menu.
+- **No high-resolution art in this copy** beyond the films (`MoviesHD`,
+  1.5 GB Theora) and the fonts (`FontsHD`, TrueType). The textures and
+  backgrounds in the LAB files are the 1998 ones (materials 20.7 MB,
+  backgrounds 119 MB as 640x480 16-bit). The `.setx` files hold the
+  Remastered lights and shadow casters; they need a shader path.
+
+### Plan, in building order
+
+1. **Controls** (this commit and the next ones):
+   - `WalkActorVector` with the held camera direction: 20 lines, no cost.
+   - Tank or modern: a row in the port's menu and a key (Tab on the
+     badge), written to the game's registry (`MovementMode`), so it is
+     kept in `scummvm.ini`.
+   - Controller: `badge_hid` pad state to joystick events (stick, D-pad,
+     12 buttons); stick as a fraction with a dead zone, walk under 80 %,
+     run over; plugged in and out at any time (the host is already
+     running for the mouse). About 150 lines in the backend, 2 KB.
+   - Mouse: `.hot` reader (120 files, 139 KB in all, 1 to 3 KB a set),
+     polygon test, pointer drawn by the port at panel size, hidden after
+     3 s without movement. About 300 lines, 6 KB of plugin, 0.05 M
+     instructions a frame while the pointer shows.
+   - Help: one screen with the keys of the device used last.
+2. **Films**: measure the decode and the copy for the small and the
+   large set on the PC, sound against picture over a long film, and the
+   80 in-scene movies (SMUSH, 87 MB) by what they cost a frame.
+3. **Screens**: a menu, loading and error screens in unscii-16 doubled
+   (letter table 1.5 KB, CC0, credit to Viznut as in the OpenTTD port):
+   back to the game, save, load (four slots with the set's name and the
+   time), options (volume, text speed, speech and text, walking, the
+   shinies), keys, leave. Resume: the last save is offered at the start.
+4. **Shinies**, each measured with `sp.sh` and looked at: texture
+   filter, dithered 16-bit, shadows, edges, the scaling to the panel,
+   large films. Whatever is not nearly free in the casino becomes an
+   option that is off, or switches off in heavy sets.
