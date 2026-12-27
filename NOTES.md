@@ -466,6 +466,43 @@ record of how `patches/classic-path.patch` came to be and the way to
 measure a change. All under the GPL in `REUSE.toml`; `stb_image.h` is
 there for the harness only. Build logs and `__pycache__` left git.
 
+## Fourth badge test (build 13 and the release pair, 2026-12-27 01:40 to 01:47)
+
+One timed run of build 13 (118 s, `out/build13/log.txt`, not in git),
+then the release app and its plugin, started once as a player. No crash
+and no error line.
+
+| | Build 12 | Build 13 |
+|---|---|---|
+| F2 save, the turn that stands still | 9.9 s and 6.7 s | 2.7 s |
+| F3 load | 10.0 s and 12.7 s | 7.4 s |
+| Casino load | 10.3 s and 13.4 s | 4.5 s |
+| Docks load | 6.5 s | 4.7 s |
+| Worst turn at the docks afterwards | 2.0 s and 1.9 s | 0.85 s |
+| Docks standing, one core | 6.64 and 6.92 | 6.42 |
+| Docks walking, one core | 7.23 and 8.22 | 7.77 |
+| Docks walking, worker | 5.65 and 8.06 | 7.44 |
+| Lowest PSRAM free | 6.55 MB | 7.11 MB |
+
+- The card now holds the whole intro (187 s), and the script jumped to
+  the casino under it: the four casino phases show the film, not the
+  casino (57 to 62 turns a second, 120 pictures in 8.0 s). That is the
+  film's rate on the panel: 15 pictures a second, as made. 672 pictures
+  decoded at 1.39 ms each before the jump to the docks ended the film.
+  The casino itself was not measured in this run.
+- Internal RAM 42.7 KB free at the end; PSRAM 9.04 MB free at the end,
+  largest block 7.34 MB.
+- The release app (2,049,072 bytes, 32 pages) started with its plugin
+  (3,239,648 bytes): the logo's sound came at second 9 to 10 as in every
+  debug run (-45.7 dBFS at 1250 Hz against -55 before). No picture: the
+  camera sees black in the dark room and a release build saves none.
+  It was sent back to the launcher over JTAG; its own way out (the power
+  button) needs a hand.
+- Left on the card: `/sd/apps/com.annejan.grim/` (grim.bin, metadata.json,
+  three icons, LICENSE; sizes checked) and `/sd/grim/engines/grim.plg`,
+  the release pair. The app is not in AppFS. `timed.txt` reads 0 and a
+  release build does not read it.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in
