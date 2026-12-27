@@ -612,6 +612,52 @@ kept in `out/release-0.1.0-b13/`.
 - Open: no remote repository, so `repository_url` is not in the metadata
   and the CI file has never run; no play test by a person.
 
+## Fifth badge test (build 14 and its release pair, 2026-12-27 02:32 to 02:41)
+
+`out/build14/log.txt`, `last-debug.txt`, `last-release.txt`,
+`release-panel-fb1.png` (not in git). One timed run of 123 s, no error
+line, on the test pack. Turns a second:
+
+| Phase | Build 13 | Build 14 |
+|---|---|---|
+| Casino standing, one core | (film) | 8.66 |
+| Casino walking, one core | (film; build 12: 9.5 to 9.7) | 10.48 |
+| Casino standing, worker | (film) | 10.22 |
+| Casino walking, worker | (film; build 12: 10.3 to 10.7) | 11.35 |
+| Docks standing, one core | 6.42 | 7.41 |
+| Docks walking, one core | 7.77 | 8.51 |
+| Docks standing, worker | 6.67 | 9.76 |
+| Docks walking, worker | 7.44 | 8.95 |
+
+- One run each, and the docks phases with the worker hold a late costume
+  load in one build and not in the other (worst turn 847 ms in build 13's
+  standing phase, 814 ms in build 14's): the standing figure with the
+  worker is not a clean pair. One core: 15 % more standing, 10 % more
+  walking, against 16 and 22 % fewer instructions on the PC. The part of
+  a turn that is not instructions of the engine (waits, the copy to the
+  panel, sound) does not shrink.
+- Save turn 2.66 s, load 6.84 s, casino load 4.39 s, docks load 3.95 s.
+- Lowest PSRAM 7.31 MB (in the casino), 9.21 MB free at the end with a
+  largest block of 7.34 MB; internal RAM 42.6 KB at the lowest.
+- The timed run's Esc skipped the intro after 8 s; the casino was measured.
+- `last.txt` after the debug run: "left by the power button", `dd.set`,
+  673 pictures in 122 s. Its first line reads "application
+  f8d15ca-dirty": the project's name and `git describe` of the build's
+  moment, not the app's name and version. To fix before a release.
+- **The release pair draws.** Started once: `last.txt` says release build,
+  running, `mo.set`, 71 pictures in 20 s, PSRAM 12.31 MB free. The panel's
+  frame buffer over JTAG a minute in (the skill's method: `mipi_dpi_panel`
+  at 0x4ff1540c in the release ELF, `fbs[]` at +60, 768,000 bytes, turned
+  90 degrees) shows the intro film, Manny at his desk, in the right
+  colours and 640x480 on the 800x480 panel. A first dump 17 s in was all
+  black: between the logos and the intro the screen is black.
+- `last.txt` is written at a new set only: a minute into the intro it
+  still said 20 s. Enough for "it draws"; not a heartbeat.
+- End state: AppFS without the app (51 pages free); on the card
+  `/sd/apps/com.annejan.grim/grim.bin` 2,049,680 and
+  `/sd/grim/engines/grim.plg` 3,292,064, the release pair of build 14,
+  sizes checked; `timed.txt` reads 0; the card still holds the test pack.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in
@@ -736,3 +782,5 @@ for and the heap calls each frame.
 - At half resolution a 1998 model's triangles are 1.5 pixels a span: span set-up costs as much as pixels. Divide pixels by spans before tuning the pixel. Source: NOTES.md round 9. Badge: no.
 - A release build that logs nothing should still leave one small file that says what it drew (version, scene, pictures shown, memory), written at the first pictures and at scene changes: the camera showed black for a dark room and nothing else told that the release app drew. Source: port/grim_port.c (grim_port_last). Badge: not yet.
 - A timed run's phases must check the game's mode, not only its place: with the full intro on the card the "casino" phases measured a film. Source: NOTES.md "Fourth badge test", round 9. Badge: yes.
+- An instruction count on the PC overstates a speed gain on the badge: 16 to 22 % fewer instructions a frame became 10 to 15 % more turns a second with one core. Waits, the copy to the panel and sound are in the turn and do not shrink. Say the PC figure as an upper bound. Source: NOTES.md "Fifth badge test". Badge: yes.
+- A frame buffer dump over JTAG can be black for a good reason: 17 s after the start the game was between two films. Dump twice, some tens of seconds apart, before calling a release build blind. Source: the same. Badge: yes.
