@@ -107,6 +107,10 @@ Scripts pressed the keys in every test so far. Nobody has yet:
 
 ## Install
 
+A release on GitHub has the app (`grim-tanmatsu.bin`) and its engine
+(`grim-tanmatsu.plg`, and the same file in `grim-tanmatsu-engines.zip` as
+`engines/grim.plg`), built by GitHub Actions. To build it yourself:
+
 `make build DEVICE=tanmatsu RELEASE=1` makes
 `build/tanmatsu-release/application.bin` and
 `build/tanmatsu-release/plugins/grim.plg`. The app goes into AppFS

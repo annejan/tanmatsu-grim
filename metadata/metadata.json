@@ -1,6 +1,7 @@
 {
   "name": "Grim Fandango",
   "description": "Grim Fandango on ScummVM with its software renderer. Bring your own data - the files of Grim Fandango Remastered in /grim on the SD card.",
+  "repository_url": "https://github.com/annejan/tanmatsu-grim",
   "categories": [
     "games"
   ],

@@ -658,6 +658,24 @@ line, on the test pack. Turns a second:
   `/sd/grim/engines/grim.plg` 3,292,064, the release pair of build 14,
   sizes checked; `timed.txt` reads 0; the card still holds the test pack.
 
+## After publication (2026-12-27, from 02:41)
+
+The repository is public (annejan/tanmatsu-grim, `b394506` as first
+push). No history changes from here on.
+
+- The CI file never ran on that push: it listened to `main`, the branch
+  is `master`. Now both.
+- The app's version comes from `metadata/metadata.json` (`PROJECT_VER` in
+  CMakeLists.txt); `last.txt` starts with "Grim Fandango 0.1.0".
+  `repository_url` is in the metadata.
+- CI attaches the plugin as a plain file too (`grim-tanmatsu.plg`), for
+  the app repository's entry. `tools/make-store.sh` makes that entry from
+  one pair and refuses a debug plugin.
+- The store folder `~/Projects/tanmatsu-grim-store` (not in git) holds
+  the entry with a local release build as a stand-in, the release notes
+  and the pull request text. The pair for the card and the store must be
+  the one CI builds from the tag.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in
@@ -784,3 +802,4 @@ for and the heap calls each frame.
 - A timed run's phases must check the game's mode, not only its place: with the full intro on the card the "casino" phases measured a film. Source: NOTES.md "Fourth badge test", round 9. Badge: yes.
 - An instruction count on the PC overstates a speed gain on the badge: 16 to 22 % fewer instructions a frame became 10 to 15 % more turns a second with one core. Waits, the copy to the panel and sound are in the turn and do not shrink. Say the PC figure as an upper bound. Source: NOTES.md "Fifth badge test". Badge: yes.
 - A frame buffer dump over JTAG can be black for a good reason: 17 s after the start the game was between two films. Dump twice, some tens of seconds apart, before calling a release build blind. Source: the same. Badge: yes.
+- A workflow copied from a repository with `main` does not run in one with `master`: nothing fails, no run appears. After the first push look for a run, not for a green mark. Source: .github/workflows/build.yml. Badge: no. Belongs: release.md.

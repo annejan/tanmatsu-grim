@@ -4,6 +4,11 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 if(SCUMMVM_RELEASE)
     idf_build_set_property(COMPILE_DEFINITIONS "SCUMMVM_RELEASE" APPEND)
 endif()
+# The app's version is the one in the store entry (metadata/metadata.json):
+# last.txt on the card and the start log print it.
+file(READ ${CMAKE_CURRENT_LIST_DIR}/metadata/metadata.json grim_metadata)
+string(JSON PROJECT_VER GET "${grim_metadata}" version)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/metadata/metadata.json)
 project(application)
 
 # The engine plugins (components/scummvm/CMakeLists.txt): linked after the

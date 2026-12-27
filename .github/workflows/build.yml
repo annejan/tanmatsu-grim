@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     tags: ["v*"]
   pull_request:
 
@@ -41,11 +41,15 @@ jobs:
           cp build/${{ matrix.device }}-release/application.bin grim-${{ matrix.device }}.bin
           mkdir engines && cp build/${{ matrix.device }}-release/plugins/*.plg engines/
           python3 -m zipfile -c grim-${{ matrix.device }}-engines.zip engines/
+          # The same plugin as a plain file, for the app repository's entry.
+          cp engines/grim.plg grim-${{ matrix.device }}.plg
+          sha256sum grim-${{ matrix.device }}.bin grim-${{ matrix.device }}.plg
       - uses: actions/upload-artifact@v7
         with:
           name: grim-${{ matrix.device }}
           path: |
             grim-${{ matrix.device }}.bin
+            grim-${{ matrix.device }}.plg
             grim-${{ matrix.device }}-engines.zip
 
   # A tag like v0.1.0 makes a GitHub release with the app and the engines
@@ -66,4 +70,4 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber grim-*.bin grim-*-engines.zip
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber grim-*.bin grim-*.plg grim-*-engines.zip

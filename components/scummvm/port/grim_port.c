@@ -65,7 +65,7 @@ void grim_port_last(const char* set, const char* state) {
 #else
     const char* kind = "debug";
 #endif
-    fprintf(f, "%s %s (%s build of %s %s)\n", app->project_name, app->version, kind, app->date, app->time);
+    fprintf(f, "Grim Fandango %s (%s build of %s %s)\n", app->version, kind, app->date, app->time);
     fprintf(f, "state: %s\n", state);
     fprintf(f, "set: %s\n", set);
     fprintf(f, "pictures shown: %u in %u s\n", (unsigned)grim_port_pictures, (unsigned)(esp_timer_get_time() / 1000000));
