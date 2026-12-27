@@ -24,59 +24,89 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
-#include "pax_fonts.h"
 #include "pax_gfx.h"
-#include "pax_text.h"
+#include "port_screen.h"
 #include "scummvm_tanmatsu.h"
 #include "sdlog.h"
 
 static char const TAG[] = "main";
 
-// Makes a picture as large as the panel, turned the way the panel is, with
-// the title on it. Only used before ScummVM owns the display.
-static bool screen_begin(pax_buf_t* fb, size_t* h_res, size_t* v_res) {
+// The app's own screens before ScummVM owns the display: the start and the
+// errors, in the look of the port's menu (port/port_screen.h: unscii-16 on a
+// flat dark ground). `message` is a title, an empty line, and the text; a
+// message without an empty line is all text, under the title "The game
+// stopped", and long lines of it are folded. The picture is drawn the way the
+// player sees the panel, 800 x 480; PAX turns it the way the panel is.
+static void show_screen(const char* what, const char* message, const char* footer) {
+    size_t                     h_res = 0, v_res = 0;
     bsp_display_color_format_t format = 0;
     bsp_display_endianness_t   endian = 0;
-    if (bsp_display_get_parameters(h_res, v_res, &format, &endian) != ESP_OK) {
-        return false;
+    if (bsp_display_get_parameters(&h_res, &v_res, &format, &endian) != ESP_OK) {
+        return;
     }
-    pax_buf_init(fb, NULL, *h_res, *v_res, PAX_BUF_16_565RGB);
-    pax_buf_reversed(fb, endian == BSP_DISPLAY_ENDIAN_BIG);
+    uint16_t* px = malloc(PORT_SCREEN_W * PORT_SCREEN_H * sizeof(uint16_t));
+    if (px == NULL) {
+        return;
+    }
+    static char title[64], text[600];
+    const char* gap = strstr(message, "\n\n");
+    if (gap != NULL) {
+        snprintf(title, sizeof(title), "%.*s", (int)(gap - message), message);
+        message = gap + 2;
+    } else {
+        snprintf(title, sizeof(title), "The game stopped");
+    }
+    // Fold at 60 letters: the small letters are 12 wide, the text starts at 40.
+    size_t n = 0, col = 0;
+    for (const char* c = message; *c != 0 && n < sizeof(text) - 2; c++) {
+        if (*c == '\n') {
+            col = 0;
+        } else if (col >= 60 || (col >= 54 && *c == ' ')) {
+            text[n++] = '\n';
+            col       = 0;
+            if (*c == ' ') {
+                continue;
+            }
+        }
+        text[n++] = *c;
+        col      += *c != '\n';
+    }
+    text[n] = 0;
+    port_screen_begin(px, "Grim Fandango", what, NULL);
+    port_screen_message(px, title, text);
+    port_screen_foot(px, footer);
+
+    pax_buf_t fb = {0};
+    pax_buf_init(&fb, NULL, h_res, v_res, PAX_BUF_16_565RGB);
+    pax_buf_reversed(&fb, endian == BSP_DISPLAY_ENDIAN_BIG);
     switch (bsp_display_get_default_rotation()) {
         case BSP_DISPLAY_ROTATION_90:
-            pax_buf_set_orientation(fb, PAX_O_ROT_CCW);
+            pax_buf_set_orientation(&fb, PAX_O_ROT_CCW);
             break;
         case BSP_DISPLAY_ROTATION_180:
-            pax_buf_set_orientation(fb, PAX_O_ROT_HALF);
+            pax_buf_set_orientation(&fb, PAX_O_ROT_HALF);
             break;
         case BSP_DISPLAY_ROTATION_270:
-            pax_buf_set_orientation(fb, PAX_O_ROT_CW);
+            pax_buf_set_orientation(&fb, PAX_O_ROT_CW);
             break;
         default:
             break;
     }
-    pax_background(fb, 0xFF000000);
-    pax_draw_text(fb, 0xFF40C0FF, pax_font_sky_mono, 24, 48, 40, "Grim Fandango");
-    return true;
-}
-
-// Puts the picture on the panel. It stays up until ScummVM draws.
-static void screen_end(pax_buf_t* fb, size_t h_res, size_t v_res, const char* footer) {
-    pax_draw_text(fb, 0xFFA0A0A0, pax_font_sky_mono, 16, 48, pax_buf_get_height(fb) - 56, footer);
-    bsp_display_blit(0, 0, h_res, v_res, pax_buf_get_pixels(fb));
-    // The panel driver copies the picture after the call: wait for that
-    // before the picture goes away.
-    bsp_display_wait(UINT32_MAX);
-    pax_buf_destroy(fb);
-}
-
-static void show_screen(const char* message, const char* footer) {
-    pax_buf_t fb    = {0};
-    size_t    h_res = 0, v_res = 0;
-    if (screen_begin(&fb, &h_res, &v_res)) {
-        pax_draw_text(&fb, 0xFFFFFFFF, pax_font_sky_mono, 16, 48, 80, message);
-        screen_end(&fb, h_res, v_res, footer);
+    pax_background(&fb, 0xFF000000);
+    // Pixel by pixel: that goes through PAX's turning for certain, and a
+    // screen that waits for the player may take 50 ms.
+    for (int y = 0; y < PORT_SCREEN_H; y++) {
+        for (int x = 0; x < PORT_SCREEN_W; x++) {
+            const uint32_t p = px[y * PORT_SCREEN_W + x], r = p >> 11, g = p >> 5 & 63, b = p & 31;
+            pax_set_pixel(&fb, 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2), x, y);
+        }
     }
+    bsp_display_blit(0, 0, h_res, v_res, pax_buf_get_pixels(&fb));
+    // The panel driver copies the picture after the call: wait for that
+    // before the picture goes away. It stays up until ScummVM draws.
+    bsp_display_wait(UINT32_MAX);
+    pax_buf_destroy(&fb);
+    free(px);
 }
 
 // Shows a message on the panel until a key is pressed, then returns to the
@@ -98,7 +128,7 @@ static void fatal_message(const char* message) {
                  message);
         message = past_pack;
     }
-    show_screen(message, "Press any key to return to the launcher");
+    show_screen("", message, "Press a key: back to the launcher");
     if (getenv("GRIM_TEST") != NULL) {
         // A timed run: nobody is there to press a key.
 #ifndef SCUMMVM_RELEASE
@@ -161,7 +191,36 @@ static void set_engine_switches(void) {
     }
     setenv("GRIM_DIV", "2", 1);
     // Memory for the draw calls of one frame, in KB, twice (this frame and the last).
-    setenv("GRIM_DCMEM", "640", 1);
+    // 1024 since the sets bi and nq (the Blue Casket and its neighbour) were found to need 753
+    // and 817 KB on the PC, and stopped the game with 640.
+    setenv("GRIM_DCMEM", "1024", 1);
+    // The text of speech one and a half times as large: readable at arm's length.
+    setenv("GRIM_FONTPCT", "150", 1);
+    // A file switches.txt in the game folder changes them for one card, for a
+    // test without a new build: a line "GRIM_NAME=value" sets a switch, a line
+    // "GRIM_NAME=" takes it away. Other lines are not read.
+    //   GRIM_FILMHALF=1  a 640x480 film is halved to the game's picture, as before
+    //   GRIM_FONTPCT=100 the text of speech at the game's own size
+    //   GRIM_FILMZERO=1  a 640x480 film goes to the panel without a copy
+    FILE* f = fopen(SCUMMVM_DIR "/switches.txt", "r");
+    if (f != NULL) {
+        char line[80];
+        while (fgets(line, sizeof(line), f) != NULL) {
+            line[strcspn(line, "\r\n")] = 0;
+            char* value                 = strchr(line, '=');
+            if (strncmp(line, "GRIM_", 5) != 0 || value == NULL) {
+                continue;
+            }
+            *value++ = 0;
+            if (*value != 0) {
+                setenv(line, value, 1);
+            } else {
+                unsetenv(line);
+            }
+            ESP_LOGI(TAG, "switches.txt: %s=%s", line, value);
+        }
+        fclose(f);
+    }
 }
 
 static bool file_exists(const char* path) {
@@ -249,14 +308,16 @@ void app_main(void) {
     }
 #endif
 
-    show_screen("Starting...\n\n"
-                "Arrows      walk (Shift: run)\n"
-                "Enter       use, talk          E  look\n"
-                "P           pick up, put away  I  inventory\n"
-                "Esc         skip a film        .  skip a line\n\n"
-                "F2          save               F3 load that save\n"
-                "Power button  leave: it asks, press it again",
-                "The game has no menu here: F2, F3 and the power button are the port's own");
+    show_screen("Starting",
+                "Grim Fandango\n\n"
+                "Arrows  walk, with Shift run\n"
+                "Enter   use, talk         E  look at\n"
+                "P       pick up, put away I  inventory\n"
+                "Esc     skip a film       .  skip a line\n"
+                "\n"
+                "Power button: the menu (save, load, options, keys).\n"
+                "A gamepad or a mouse on the USB port works too.",
+                "The game is loading");
     grim_port_jpeg_open();
     if (int_res != ESP_OK) {
         ESP_LOGW(TAG, "No internal storage at /int: %s", esp_err_to_name(int_res));

@@ -39,6 +39,8 @@ namespace Grim { extern const char *g_scoutNotice; }
 #include "engines/grim/actor.h"
 #include "engines/grim/set.h"
 namespace Grim { int scoutWalkMode(int tank); int scoutMouseShape(); }
+namespace Grim { void portKey(int key); }
+extern "C" volatile int grim_port_device;
 #include "engines/engine.h"
 #include "common/error.h"
 
@@ -260,6 +262,9 @@ __attribute__((noinline)) void grim_scout_cgon() { __asm__(""); }
 __attribute__((noinline)) void grim_scout_cgdump() { __asm__(""); }
 }
 
+#include "../components/scummvm/port/film_mix.h"
+const unsigned short *g_hookFilm; // a large film's picture (grim_port_film())
+const unsigned short *g_hookCover; // the port's own screen, 800x480 (grim_port_cover())
 namespace {
 struct Line {
 	long frame;
@@ -449,6 +454,12 @@ void endOfFrame() {
 				ev.mouse.y = my * g_system->getHeight() / 480;
 			}
 			g_system->getEventManager()->pushEvent(ev);
+		} else if (l.cmd == "port") {
+			// port <n>: one of the port's own keys (1 F1, 2 F2, 3 F3, 4 Tab, 9 the power button)
+			Grim::portKey(atoi(l.arg.c_str()));
+		} else if (l.cmd == "dev") {
+			// dev <n>: the device used last (0 keys, 1 gamepad, 2 mouse), for the menu's bottom line
+			grim_port_device = atoi(l.arg.c_str());
 		} else if (l.cmd == "hover") {
 			// hover <note>: the shape of the mouse pointer now (-1 hidden, 0 plain, 1 a thing, 2 to 5 arrows)
 			if (g_log)
@@ -479,7 +490,35 @@ void endOfFrame() {
 			grim_scout_cgdump();
 		} else if (l.cmd == "shot") {
 			Graphics::Surface *sf = g_system->lockScreen();
-			if (sf) {
+			if (sf && g_hookCover) {
+				// the port's own screen: the panel's picture, 800x480
+				FILE *f = fopen(l.arg.c_str(), "wb");
+				fprintf(f, "P6 800 480 255\n");
+				for (int i = 0; i < 800 * 480; i++) {
+					const unsigned p = g_hookCover[i];
+					const unsigned r = p >> 11, g = p >> 5 & 63, b = p & 31;
+					fputc(r << 3 | r >> 2, f); fputc(g << 2 | g >> 4, f); fputc(b << 3 | b >> 2, f);
+				}
+				fclose(f);
+				if (g_log)
+					fprintf(g_log, "# shot 800x480 menu\n");
+				g_system->unlockScreen();
+			} else if (sf && g_hookFilm && sf->w == 320 && sf->h == 240 && sf->format.bytesPerPixel == 2) {
+				// a large film: the panel's picture, 640x480
+				std::vector<uint16_t> out(640 * 480);
+				film_mix(out.data(), g_hookFilm, (const uint16_t *)sf->getPixels(), 320, 240);
+				FILE *f = fopen(l.arg.c_str(), "wb");
+				fprintf(f, "P6 640 480 255\n");
+				for (uint16_t p : out) {
+					byte r, g, b;
+					sf->format.colorToRGB(p, r, g, b);
+					fputc(r, f); fputc(g, f); fputc(b, f);
+				}
+				fclose(f);
+				if (g_log)
+					fprintf(g_log, "# shot 640x480 film\n");
+				g_system->unlockScreen();
+			} else if (sf) {
 				FILE *f = fopen(l.arg.c_str(), "wb");
 				fprintf(f, "P6 %d %d 255\n", sf->w, sf->h);
 				for (int y = 0; y < sf->h; y++)
@@ -585,6 +624,11 @@ extern "C" SDL_bool __wrap_SDL_RemoveTimer(SDL_TimerID) {
 static unsigned short *s_jpegOut;
 static int s_jpegRoom;
 unsigned long long grim_scout_jpegs, grim_scout_jpeg_bytes;
+// A film of twice the render's size, handed over by the engine: kept for the "shot" command,
+// which mixes it with the game's picture as the badge's backend does (port/film_mix.h).
+extern "C" void grim_port_film(const unsigned short *pixels, int width, int height) {
+	g_hookFilm = (width == 640 && height == 480) ? pixels : nullptr;
+}
 extern "C" const unsigned short *grim_port_jpeg(const unsigned char *jpg, unsigned size, int *w, int *h) {
 	int n = 0;
 	unsigned char *rgb = stbi_load_from_memory(jpg, (int)size, w, h, &n, 3);
@@ -600,6 +644,22 @@ extern "C" const unsigned short *grim_port_jpeg(const unsigned char *jpg, unsign
 	grim_scout_jpegs++;
 	grim_scout_jpeg_bytes += size;
 	return s_jpegOut;
+}
+// What port/grim_menu.cpp uses from the app (port/grim_port.c on the badge).
+extern "C" {
+volatile int grim_port_device;
+static int s_hookVolume = 60;
+void grim_port_cover(const unsigned short *pixels, int width, int height) {
+	g_hookCover = (width == 800 && height == 480) ? pixels : nullptr;
+}
+int grim_port_volume(int percent) {
+	if (percent >= 0)
+		s_hookVolume = percent;
+	return s_hookVolume;
+}
+void grim_port_last(const char *set, const char *state) { fprintf(stderr, "last: %s, %s\n", set, state); }
+void grim_port_log(const char *text) { fprintf(stderr, "portlog: %s\n", text); }
+void grim_port_leave_soon(void) {}
 }
 extern "C" void grim_port_jpeg_close(void) {
 	free(s_jpegOut);

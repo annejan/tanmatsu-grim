@@ -973,3 +973,149 @@ as the `nicer` binary (`94e355a8…`). Its pictures differ from the
 baseline's from the docks on for the reason above: the heap starts
 1.2 KB higher. No badge build of this branch was made here; CI makes
 one when it is pushed.
+
+### Crashes found by playing every set (PC, 2026-12-27 about 05:00)
+
+After the inventory crash the coordinator asked to press every inventory,
+look, use and talk key once in each set the harness can reach.
+`~/scout-data/grim-run/sweep/run.sh` starts the game fresh for each of
+the 129 sets in the scripts' set table, jumps there, and presses I, E,
+Enter, P, `.` and the arrows. One run through all sets does not work: a
+jump leaves cut-scene state behind and the run sticks a few sets later.
+
+Five faults stopped the game. The first four are in the published 0.1.0;
+the fifth by reading its code (0.1.0 was not run for it).
+
+| Where | What | Fix |
+|---|---|---|
+| sets `at`, `de` and every `it_*` model | "Could not find material fr_wheel.mat!". Our own filter for other languages' speech (`GRIM_ONELANG`) dropped 26 game files whose names begin like a language code | `lab.cpp`: only names that end in `.wav` |
+| `bi` (the Blue Casket) | the Remastered `bi.set` has a line `always_merge 1` in each of 32 sectors; the reader stops at it | `sector.cpp`: the line is skipped |
+| `hl` | "Sector normal is (0,0,0)" | `sector.cpp`: such a sector hands the point back |
+| `bi`, `nq` | "Allocator out of memory: couldn't allocate more memory from linear allocator": 753 and 817 KB of draw calls on the PC against our 640 KB | `GRIM_DCMEM` 1024; costs 768 KB of PSRAM (two buffers) |
+| F2 between the films of the start | the engine's save writes the number of a set that is not there yet | the port refuses: "No saving yet" |
+
+The PC figures for draw-call memory are from a 64-bit build; the badge's
+are smaller by an unknown part, so 1024 has more room there than here.
+
+Not reached by a jump: `do`, `hk`, `inv_naut`, `tp`. Lua errors after
+the keys only in `cu`, `cv` (`ew.lua:439`) and `zw` (`sh.lua:291`,
+closing an inventory that the jump never set up): judged to come from
+the jump, not from play.
+
+The same fixes without the rest of `nicer` are on the local branch
+`fix-crashes` (`a7547cd`, from master `ba7ae5b`). Its patch was made by
+`diff` from the patched tree and applies; the branch itself was not
+compiled.
+
+### Films: done on the PC
+
+**What plays.** The scripts name 130 films. 48 are full-screen and are
+all in `MoviesHD` and all converted by `tools/films.sh`. 80 are
+in-scene SMUSH films in the `MOVIE*.LAB` files and play through the
+engine's own decoder as before. One, `binoplug`, is in neither place.
+
+**The large set, straight to the panel.** `tools/films.sh ... large`
+makes 640x480 films: 48 files, 1,036,965,192 bytes against 492,535,402
+for the small set. It is prepared in `/home/annejan/scout-data/grim-films-large`.
+Until now such a film was decoded at 640x480 and halved to the game's
+320x240 picture. Now `gfx_tinygl.cpp` hands the decoded frame to the
+backend (`grim_port_film`), which mixes the game's picture over it
+where that is not black (`port/film_mix.h`: subtitles and notices) and
+presents 640x480 without the PPA's doubling. `GRIM_FILMHALF=1` in
+`/sd/grim/switches.txt` gives the old way back. `GRIM_FILMZERO=1`
+presents the decoder's buffer itself when no text is drawn, with two
+decoder buffers in turn; that needs the PPA to read a buffer of the JPEG
+decoder and is not tried.
+
+Looked at on the PC (`~/scout-data/grim-run2/out/f1-sheet.png`): the
+logos and the intro are clearly sharper, the subtitle stands over the
+film in both.
+
+| Intro, PC instructions a picture | |
+|---|---|
+| small set | 7.68 M |
+| large, halved (before) | 28.40 M |
+| large, direct | 25.62 M |
+| large, direct, no copy | 25.56 M |
+
+Nearly all of that is the PC's software JPEG decoder (stb), which the
+badge does not use. The estimate for the badge, not measured: hardware
+decode about 5 ms (1.23 to 1.39 ms measured for 320x240, by pixels), the
+engine's copy of 614 KB 12 to 15 ms and the mixer's copy the same (PSRAM
+at 88 to 106 MB/s), the text check 2 ms, the engine's own turn 15 to
+20 ms: 46 to 57 ms of the 66 ms a picture at 15 a second. It fits, with
+little room. Extra memory while a large film plays: 614 KB of decoder
+buffer and two 640x480 present buffers (1.23 MB against 0.31 MB).
+
+**Skipping.** Esc and the other keys as before; on a pad A or B. The
+power button and Start open the menu, also in a film; it has no Save and
+Load rows then. F2 and F3 in a film answer "No saving in a film (Esc
+skips)".
+
+### Screens: done on the PC
+
+`port/port_font.h` is unscii-16 (CC0, Viznut's credit in the header as
+in the OpenTTD port), `port/port_screen.h` draws with it at 800x480 in
+the look of `~/Projects/emulator-menu-design/DESIGN.md`: letters
+doubled for rows, one and a half for small lines, one blue bar for the
+row in use, a foot line with the keys of the device used last.
+
+- **Start and error screens** (`main/main.c`) use it instead of PAX's
+  Sky Mono. On the PC the same code was drawn into a picture and looked
+  at. On the badge the picture goes to the panel through
+  `pax_set_pixel`, so PAX's orientation applies: not seen on a badge.
+- **The menu** (`port/grim_menu.cpp`): Back to the game, Save and Load
+  with four slots, Options (volume, text speed, voice and text, walking,
+  keys), Leave. It is drawn by the port over the whole panel
+  (`grim_port_cover`), the engine and its sound are paused. Each save
+  has a side file `grimNN.inf` with the time and the set's name ("27 Dec
+  05:12  Manny's Office"), with the inventory open the name of the set
+  behind it.
+- **Resume.** Leave saves slot 0 and goes to the launcher; the next
+  start shows "Continue" with that line, or "New game".
+- **Options** are kept in the application part of `scummvm.ini` and
+  written when the menu closes.
+- **Subtitles.** The Remastered fonts are sized for 1080 lines; at 240
+  the speech font is 8 pixels high. `GRIM_FONTPCT` scales the two speech
+  fonts (`treb13bs`, `kino14s`), 150 by default: 12 pixels, 24 on the
+  panel. 200 was looked at too: lines of speech beside Manny then fold
+  into eight rows. The other fonts stay: they stand in boxes and lists.
+
+**Tested on the PC**, pictures looked at (`~/scout-data/grim-run2/out`):
+
+- menu by keys, pad (D-pad, stick, A, B) and mouse; slot change; options
+  changed and read back from `scummvm.ini` at the next start;
+- F2 and F3 and the menu's Save and Load in the middle of a talk with
+  Eva (`d1`), with the inventory open (`d3`: after the load the
+  inventory is open again, closes, Manny walks), and refused in a film
+  (`d2`); Leave in a film;
+- Leave, then Continue at the next start: same place.
+
+Two faults came out of these tests. The pad's A and B were compared with
+ScummVM's button numbers, but the port sends its own (A is 0): B chose
+and A did nothing. And the save between the start's films (above).
+
+**Cost of the new defaults.** Same binary, old settings against new
+(`GRIM_DCMEM` 640 and `GRIM_FONTPCT` 100 against 1024 and 150): casino
+19.67 and 19.33 M instructions a frame with the old settings, 18.07 and
+17.41 M with the new; docks 21.16 and 28.46 M old, 22.66 and 26.90 M
+new. Two runs of the same
+setting differ by up to 1.5 M (the heap's addresses order Lua's tables),
+so there is no change to see. Heap peak on the PC 26.21 MB against
+25.38 MB: 0.82 MB more, 0.77 MB of it the draw-call memory. The badge
+build compiles: debug app 2,289,568 bytes, plugin 3,333,936 of
+3,538,944 (205,008 free).
+
+**Not on a badge yet:** everything in this section and the two before
+it. Most at risk: the cover and the direct film at 800x480 and 640x480
+through the display code, the start screen through PAX's orientation,
+the pad's button numbers, the timing of large films.
+
+**The sweep again with the fixes** (`sweep/summary.txt`, draw-call
+memory set to 8 MB so that the need shows): all 129 runs end without a
+stop. The highest draw-call need is 817,088 bytes (`nq`), then 752,972
+(`bi`), 618,744 and 607,736; everything else is under 550 KB. So 1024 KB
+holds every set with 200 KB to spare on the PC. The heaviest set is `bi`
+with 19.8 M instructions a frame standing, as heavy as the docks. The
+summary's draw-call and cost columns stand one line too low (each line
+shows the set before it); the heap column stayed empty.

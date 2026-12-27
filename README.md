@@ -57,8 +57,24 @@ cp -r films <card>/grim/
 
 That takes about 8 minutes and makes 48 files of 0.49 GB together, which go
 to the card as `/grim/films`. Without them the game runs, but skips
-every cutscene. `tools/films.sh` without arguments shows its options (a
-larger picture, another language for the speech).
+every cutscene. Any key but the menu's skips a film; on a gamepad A or B.
+
+`tools/films.sh <game folder> films large` makes the films at 640x480
+instead of 320x240: 1.04 GB. The app shows such a film straight on the
+panel, at four times the pixels of the game's own picture, with the
+subtitles over it. `tools/films.sh` without arguments shows the other
+options (another language for the speech).
+
+### Switches
+
+A file `/grim/switches.txt` on the card changes a setting at the start,
+one `NAME=value` on a line:
+
+| Line | Does |
+|---|---|
+| `GRIM_FONTPCT=100` | the text of speech at the game's own size (the app uses 150) |
+| `GRIM_FILMHALF=1` | a 640x480 film is halved to the game's picture |
+| `GRIM_FILMZERO=1` | a 640x480 film without subtitle goes to the panel without a copy (not tried on a badge) |
 
 ## Keys
 
@@ -71,11 +87,11 @@ larger picture, another language for the speech).
 | I | inventory |
 | Esc | skip a film |
 | . | skip a line of speech |
-| F2 | save |
-| F3 | load that save |
+| Power button | the menu: save, load, options, leave |
+| F2 | save in the slot chosen last |
+| F3 | load that slot |
 | Tab | tank or modern walking |
-| F1 | the main keys of the device used last |
-| Power button | leave: it asks, press it again |
+| F1 | all keys, on one page |
 | Volume keys | volume |
 
 Walking is modern at the start: Manny goes where the arrow points on the
@@ -94,8 +110,9 @@ A USB gamepad or mouse can be plugged in and taken out at any time.
 | X | look at |
 | Y | inventory |
 | A shoulder button | run |
-| Start | skip a film |
-| Select | the pad's main buttons |
+| A or B in a film | skip it |
+| Start | the menu |
+| Select | all keys, on one page |
 
 | Mouse | Does |
 |---|---|
@@ -108,9 +125,32 @@ The pointer shows what it is on: a ring over a thing, with its name, and an
 arrow over a way out. It goes away after three seconds of rest and at any
 key. In a dialogue the left button chooses.
 
+## The menu
+
+The power button, or Start on a gamepad, opens the menu, and closes it
+again. The game and its sound stand still meanwhile.
+
+| Row | Does |
+|---|---|
+| Back to the game | closes the menu |
+| Save, Load | one of four slots: Left and Right choose it. The row shows the place and the time of what is in it |
+| Options | volume, text speed, speech and text, tank or modern walking, and the page with all keys |
+| Leave | saves where you are and goes back to the launcher |
+
+Up and Down move, Left and Right change a value, Enter chooses, Esc goes
+back. On a gamepad that is the D-pad or the stick, A and B; with a mouse a
+click chooses and the right button goes back. The line at the bottom shows
+the keys of the device you used last.
+
+After Leave, the next start asks: Continue, or New game. The options are
+kept on the card in `/grim/scummvm.ini`, the saves in `/grim/saves`. During
+a film there is no saving or loading: the menu then has no such rows.
+
 The game's own menu is not there: the Remastered edition draws it with
-pictures this app leaves out. F2, F3 and the power button are the app's own.
-There is one save game, `/grim/saves/grim01.gsv`.
+pictures this app leaves out. This menu takes its place.
+The four slots are `/grim/saves/grim01.gsv` to `grim04.gsv`, each with a small
+`.inf` file for the row's text; Leave writes `grim00.gsv`. F2 and F3 save
+and load the chosen slot without the menu.
 
 The app writes `/grim/last.txt` when it has drawn its first pictures and at
 each new scene: the version, the scene, the pictures shown and the free
@@ -123,7 +163,7 @@ memory. It tells that a start worked when nobody looked at the panel.
   keep their speed.
 - A save or a load takes some seconds and the game stands still meanwhile.
 - English texts only.
-- No mouse, no gamepad.
+- A USB mouse and a USB gamepad work, but were not yet tried on a badge.
 - Escape from Monkey Island (the same engine) does not fit in memory.
 
 ## Not tried by hand

@@ -449,8 +449,8 @@ if(scummvm_plugins)
         if(name STREQUAL "grim")
             # The timed run (port/grim_test.cpp) is part of the plugin: it
             # needs the engine's own objects.
-            target_sources(svm_plugin_grim PRIVATE port/grim_test.cpp)
-            set_source_files_properties(port/grim_test.cpp PROPERTIES COMPILE_OPTIONS
+            target_sources(svm_plugin_grim PRIVATE port/grim_test.cpp port/grim_menu.cpp)
+            set_source_files_properties(port/grim_test.cpp port/grim_menu.cpp PROPERTIES COMPILE_OPTIONS
                 "${scummvm_opts};-O2;-Wno-reorder;-DFORBIDDEN_SYMBOL_ALLOW_ALL;-I${CMAKE_CURRENT_LIST_DIR}/port")
         endif()
         list(APPEND plugin_libs $<TARGET_FILE:svm_plugin_${name}>)

@@ -33,4 +33,4 @@ if [ -n "$DETECT" ]; then
   sh -c "$(echo "$cmd" | sed "s|^g++ |g++ -I$DETECT |") -w -I$S/engines/grim"
   DET=float/detection-pack.o
 fi
-sh -c "$(sed "s| -o scummvm\$| -o $OUT hook.o -Wl,--wrap=SDL_PollEvent,--wrap=SDL_GetTicks,--wrap=SDL_Delay,--wrap=SDL_OpenAudio,--wrap=SDL_PauseAudio,--wrap=SDL_AddTimer,--wrap=SDL_RemoveTimer,--wrap=srand,--wrap=rand|; s| engines/grim/detection.o | $DET |; s|engines/grim/libgrim.a|$objs engines/grim/libgrim.a|" link.cmd)"
+sh -c "$(sed "s| -o scummvm\$| -o $OUT hook.o menu.o -Wl,--wrap=SDL_PollEvent,--wrap=SDL_GetTicks,--wrap=SDL_Delay,--wrap=SDL_OpenAudio,--wrap=SDL_PauseAudio,--wrap=SDL_AddTimer,--wrap=SDL_RemoveTimer,--wrap=srand,--wrap=rand|; s| engines/grim/detection.o | $DET |; s|engines/grim/libgrim.a|$objs engines/grim/libgrim.a|" link.cmd)"

@@ -202,15 +202,8 @@ void TanmatsuEvents::pumpKeyboard() {
                     audio_set_headphones(in.args_action.state);
                 }
                 if (in.args_action.type == BSP_INPUT_ACTION_TYPE_POWER_BUTTON && in.args_action.state) {
-                    // Grim Fandango: the first press asks, the second within
-                    // five seconds leaves (port/grim_test.cpp). Should the
-                    // engine not come to its end, the app leaves without it.
-                    static uint32 asked;
-                    const uint32  now = g_system->getMillis();
-                    if (asked != 0 && now - asked < 5000) {
-                        grim_port_leave_soon();
-                    }
-                    asked = now ? now : 1;
+                    // Grim Fandango: the port's menu opens, or closes
+                    // (port/grim_menu.cpp). Its Leave row leaves.
                     if (grim_port_key_hook != nullptr) {
                         grim_port_key_hook(9);
                     }
@@ -363,7 +356,10 @@ void TanmatsuEvents::pumpPad() {
         const bool down  = (buttons & (1u << bit)) != 0;
         grim_port_device = 1;
         if ((1u << bit) == USB_PAD_START) {
-            queueKey(down ? Common::EVENT_KEYDOWN : Common::EVENT_KEYUP, Common::KEYCODE_ESCAPE, Common::ASCII_ESCAPE);
+            // The menu, as the power button. A and B skip a film (the engine's handleJoyButton()).
+            if (down && grim_port_key_hook != nullptr) {
+                grim_port_key_hook(9);
+            }
             continue;
         }
         if ((1u << bit) == USB_PAD_SELECT) {
