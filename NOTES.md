@@ -1119,3 +1119,108 @@ holds every set with 200 KB to spare on the PC. The heaviest set is `bi`
 with 19.8 M instructions a frame standing, as heavy as the docks. The
 summary's draw-call and cost columns stand one line too low (each line
 shows the set before it); the heap column stayed empty.
+
+### Shinies (PC, 2026-12-27 about 06:00)
+
+What our cuts took from the picture is less than the list in the task
+supposed. Shadows and lights were never cut: TinyGL draws both as
+upstream does. The game's colours are 16-bit in the data, and TinyGL
+draws in 16 bits: there is nothing to dither from. The panel gets the
+picture doubled exactly (320x240 to 640x480), which is as sharp as
+doubling can be. This copy has no Remastered textures or backgrounds
+(see "What was found first"). That leaves the half-size picture itself
+and the texture filter.
+
+| Shiny | Casino, M instructions a frame | Heap peak | To see | Verdict |
+|---|---|---|---|---|
+| as released | 17.1 to 18.5 | 26.2 MB | | |
+| linear texture filter (no `GRIM_NEAREST`, no `GRIM_TEX8`) | 17.3 to 17.5 | 35.3 MB | nothing at this size | no: 9 MB, the textures become 32-bit |
+| full-size picture (`GRIM_DIV=1`), which also smooths the edges | 22.6 to 22.8, docks walking 48.8 | 39.0 MB | all sharp | no: memory, and twice the time at the docks |
+| **painted backgrounds at full size, figures at half** (`Picture: nice`) | 0.75 more (0.03 to 1.10) | 0.72 MB more | backgrounds as sharp as the full-size picture | built, as an option, off by default |
+
+**Picture: nice** (`port/nice_mix.h`, `gfx_tinygl.cpp` from
+`scoutUnderUse()`, `bitmap.cpp` `scoutLoadFullBm()`). The backgrounds
+are paintings of 640x480, halved at load. With the option on, the
+engine reads the background of the camera in use once more as painted
+(one at a time, 614 KB, and 154 KB for its halved copy) and hands both
+to the backend. The backend makes the panel's 640x480 picture itself:
+where a pixel of the game's picture still equals the halved background,
+nothing stands before it and the four painted pixels are shown; every
+other pixel (a figure, an object's picture, text, the pointer) is
+doubled as before. A row of the game's picture that is all background
+and was so the last time in that buffer is compared but not written
+again. A film, the menu, a dimmed screen and a shake use the old path
+by themselves. Backgrounds of more than one image are left out.
+
+Looked at (`~/scout-data/grim-run2/out`: `nice-mo-crop.png`,
+`nice-cn.png`, `nice-dd.png`, `nt1-sheet.png`, `nt2-sheet.png`,
+`tn-sheet.png`): Manny's office, the casino, the docks of year 2, a
+camera change, the inventory, save and load, a set change, the start
+with large films, speech text over it, the menu row and back. The
+filing cabinets, the dock's girders and the casino's wall are plainly
+sharper; the figures keep their blocks, which shows more against a
+sharp wall.
+
+**Cost.** The mix is 0.75 M PC instructions a frame on average (0.56
+M at the docks, where 125 of 240 rows stay untouched; 0.89 M in the
+office). By the measured factor that is 7 to 11 ms a frame on the
+badge, and it moves about 1 MB through PSRAM, so 10 to 15 ms is the
+honest guess: a tenth more on a turn in the casino. It runs on the
+engine's thread (`GRIM_ASYNC` is off on the badge). A change of camera
+reads and unpacks the painting: 14 M instructions more on a change
+that takes 41.5 M already, so about 0.2 s more, and the card's time for
+up to 614 KB. Memory on the badge: 0.77 MB for the two backgrounds and
+0.92 MB for the larger present buffers, 1.7 MB in all, while the option
+is on. The default (fast) does none of this: two tests of a flag a
+frame. Two runs of the same binary in the fast setting give the same
+figures to the last digit (18.53, 17.43, 22.17, 28.25 M); against the
+binary before the shinies the difference is inside what the heap's
+layout does (17.11, 18.34, 21.65, 24.84 M).
+
+Not done: switching the option off by itself in heavy sets. The slot
+must first show what it costs there.
+
+The badge build compiles: debug app 2,290,768 bytes, plugin 3,336,416
+of 3,538,944 (202,528 free).
+
+### Slot plan for `nicer` (about 25 minutes, silent)
+
+Files: `build/tanmatsu/application.bin` as `com.annejan.grim` in AppFS,
+`build/tanmatsu/plugins/grim.plg` to `/sd/grim/plugins/`; on the card
+the full game, `/grim/films` (small) and `/grim/films-large`. Keep the
+released pair's plugin as a copy to put back. Each step: start, read
+the console and `/sd/grim/last.txt`, one camera picture.
+
+1. **Start screen and start** (3 min). The "Loading" screen in
+   unscii-16: upright, not mirrored, right colours. Then the logos and
+   Manny's office. Free PSRAM in `last.txt` against 7.31 MB before
+   (expected about 0.77 MB less: draw-call memory).
+2. **Menu** (4 min). Power button: the menu covers the whole panel
+   (800x480), game and sound stop; Down, Enter, Esc work; Save in slot
+   2, Load it; Options, change the volume; close. Power twice must not
+   leave the app. Leave: back in the launcher, `grim00.gsv` on the card;
+   start again: Continue.
+3. **Speed, fast picture** (4 min). The timed run in the office and the
+   casino (`GRIM_TEST` as in build 14): turns a second against 8.7 to
+   11.4 in the casino. It must not be lower.
+4. **Picture: nice** (5 min). Switch it on in Options (or
+   `GRIM_NICE=1` in `/sd/grim/switches.txt`). Look: sharp background,
+   no tearing, no wrong rows after a camera change, Manny not cut out
+   wrongly. Timed run again in the office and the casino: turns a
+   second, the wait at a camera change, free PSRAM (expected 1.7 MB
+   less). Decide from that whether it may be the default in light sets.
+5. **Large films** (5 min). `GRIM_FILMS=films-large` is not a switch
+   yet: rename the folders for this step, and back after it. The intro
+   from the start: pictures a second from the console's film line
+   (wanted 15), sound in step at the end of the intro (by the
+   microphone only if the slot is not silent; else the film line's
+   late count), subtitle readable. Then once with `GRIM_FILMZERO=1`:
+   picture intact, time a picture.
+6. **Text and keys** (2 min). A line of speech at 150 %: readable in the
+   camera picture. F2, F3 notices. If a pad or mouse is plugged in: A,
+   B, D-pad in the menu, the pointer in the nice picture.
+7. **End** (2 min). Released plugin back on the card, AppFS copy
+   removed, BadgeLink mode, claim released.
+
+Stop at once and report when: the menu does not close, the picture
+stays torn, or free PSRAM falls under 4 MB.

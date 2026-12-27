@@ -28,6 +28,12 @@ extern void (*grim_port_key_hook)(int key);
 /// is decoded: decoding and showing are on one thread.
 void            grim_port_film(const uint16_t* pixels, int width, int height);
 const uint16_t* grim_port_film_now(int* width, int* height);
+/// "Picture: nice" (port/nice_mix.h): the background of the camera in use as painted
+/// (640x480 RGB565) and halved as the game drew it (320x240), for the frame that is shown
+/// next; null when that frame has none. serial changes with the background. The engine
+/// waits for the present job before it frees them.
+void            grim_port_under(const uint16_t* full, const uint16_t* half, unsigned serial);
+const uint16_t* grim_port_under_now(const uint16_t** half, unsigned* serial);
 /// The port's own screen (port/grim_menu.cpp): a picture of the panel's size, 800x480 RGB565,
 /// that the backend shows in place of the game's at the next updateScreen(). Call it again
 /// after each change; null gives the panel back to the game.

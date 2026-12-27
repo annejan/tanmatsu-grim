@@ -134,13 +134,17 @@ again. The game and its sound stand still meanwhile.
 |---|---|
 | Back to the game | closes the menu |
 | Save, Load | one of four slots: Left and Right choose it. The row shows the place and the time of what is in it |
-| Options | volume, text speed, speech and text, tank or modern walking, and the page with all keys |
+| Options | volume, text speed, speech and text, tank or modern walking, the picture (fast or nice), and the page with all keys |
 | Leave | saves where you are and goes back to the launcher |
 
 Up and Down move, Left and Right change a value, Enter chooses, Esc goes
 back. On a gamepad that is the D-pad or the stick, A and B; with a mouse a
 click chooses and the right button goes back. The line at the bottom shows
 the keys of the device you used last.
+
+Picture: nice shows the painted backgrounds at their full 640x480 behind
+the figures, which stay at half size. It costs some speed in busy places
+and a short wait at each change of camera; fast is the default.
 
 After Leave, the next start asks: Continue, or New game. The options are
 kept on the card in `/grim/scummvm.ini`, the saves in `/grim/saves`. During

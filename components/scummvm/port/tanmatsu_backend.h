@@ -118,11 +118,13 @@ public:
     int16 shownHeight() const { return _overlayVisible ? _overlay.h : _screen.h; }
     /// A film of twice the game's size that the engine handed over (grim_port_film()), or null.
     const uint16_t* filmNow() const;
+    unsigned        _niceSerial[2] = {0, 0};  // the background each out buffer holds (port/nice_mix.h); 0: none
+    uint8_t         _niceClean[2][240];
     bool            _covered = false;  // the port's own screen was shown last (grim_port_cover())
 
 private:
     void     convertGame(uint16_t* out);
-    void     drawCursor(uint16_t* out, int width, int height);
+    void     drawCursor(uint16_t* out, int width, int height, int scale = 1);
     uint16_t cursorColor(uint32 pixel, bool* transparent) const;
     void     setPresentSize(int width, int height);
 

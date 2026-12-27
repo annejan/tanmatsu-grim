@@ -1,6 +1,6 @@
 diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap.cpp
 --- patched.orig/engines/grim/bitmap.cpp	2026-12-26 03:24:49.640232797 +0100
-+++ patched/engines/grim/bitmap.cpp	2026-12-26 04:48:04.634968172 +0100
++++ patched/engines/grim/bitmap.cpp	2026-12-27 05:59:06.539057693 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -18,7 +18,59 @@ diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap
  static bool decompress_codec3(const char *compressed, char *result, int maxBytes);
  
  Common::HashMap<Common::String, BitmapData *> *BitmapData::_bitmaps = nullptr;
-@@ -136,6 +142,7 @@
+@@ -107,6 +113,51 @@
+ 	_loaded = true;
+ }
+ 
++// scout: one image of a background as it is in the file, 640x480 and 16 bits, for
++// "Picture: nice" (gfx_tinygl.cpp). The loader above keeps only the halved picture.
++bool scoutLoadFullBm(const Common::String &fname, int image, Graphics::Surface &out) {
++	Common::SeekableReadStream *data = g_resourceloader->openNewStreamFile(fname.c_str());
++	if (!data)
++		return false;
++	bool ok = false;
++	if (data->readUint32BE() == MKTAG('B','M',' ',' ') && data->readUint32BE() == MKTAG('F','\0','\0','\0')) {
++		const int codec = data->readUint32LE();
++		data->readUint32LE();
++		const int numImages = data->readUint32LE();
++		data->seek(12, SEEK_CUR); // x, y, transparent colour
++		const int format = data->readUint32LE();
++		const int bpp = data->readUint32LE();
++		data->seek(128, SEEK_SET);
++		const int width = data->readUint32LE();
++		const int height = data->readUint32LE();
++		const uint32 size = 2 * width * height;
++		if (format == 1 && bpp == 16 && width == 640 && height == 480 && image >= 0 && image < numImages && (codec == 0 || codec == 3)) {
++			data->seek(0x80, SEEK_SET);
++			for (int i = 0; i <= image; i++) {
++				data->seek(8, SEEK_CUR);
++				if (i < image) {
++					data->seek(codec == 0 ? size : data->readUint32LE(), SEEK_CUR);
++					continue;
++				}
++				out.create(width, height, Graphics::PixelFormat(2, 5, 6, 5, 0, 11, 5, 0, 0));
++				if (codec == 0) {
++					ok = data->read(out.getPixels(), size) == size;
++				} else {
++					const int len = data->readUint32LE();
++					char *packed = new char[len];
++					data->read(packed, len);
++					ok = decompress_codec3(packed, (char *)out.getPixels(), size);
++					delete[] packed;
++				}
++				if (!ok)
++					out.free();
++			}
++		}
++	}
++	delete data;
++	return ok;
++}
++
+ bool BitmapData::loadGrimBm(Common::SeekableReadStream *data) {
+ 	uint32 tag2 = data->readUint32BE();
+ 	if (tag2 != (MKTAG('F','\0','\0','\0')))
+@@ -136,6 +187,7 @@
  	_hasTransparency = false;
  
  	_data = new Graphics::Surface[_numImages];
@@ -26,7 +78,7 @@ diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap
  	data->seek(0x80, SEEK_SET);
  	for (int i = 0; i < _numImages; i++) {
  		data->seek(8, SEEK_CUR);
-@@ -153,6 +160,8 @@
+@@ -153,6 +205,8 @@
  				warning(".. when loading image %s.", _fname.c_str());
  		} else
  			Debug::error(Debug::Bitmaps, "Unknown image codec in BitmapData ctor!");
@@ -35,7 +87,7 @@ diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap
  
  #ifdef SCUMM_BIG_ENDIAN
  		uint16 *d = (uint16 *)_data[i].getPixels();
-@@ -167,7 +176,9 @@
+@@ -167,7 +221,9 @@
  	_numTex = 0;
  	_texIds = nullptr;
  
@@ -47,7 +99,7 @@ diff -ru -x obj patched.orig/engines/grim/bitmap.cpp patched/engines/grim/bitmap
  
 diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gfx_tinygl.cpp
 --- patched.orig/engines/grim/gfx_tinygl.cpp	2026-12-26 03:24:49.621232460 +0100
-+++ patched/engines/grim/gfx_tinygl.cpp	2026-12-27 05:39:16.966037970 +0100
++++ patched/engines/grim/gfx_tinygl.cpp	2026-12-27 06:03:13.125194045 +0100
 @@ -19,6 +19,7 @@
   *
   */
@@ -56,7 +108,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  #include "common/config-manager.h"
  #include "common/endian.h"
  #include "common/system.h"
-@@ -41,8 +42,73 @@
+@@ -41,8 +42,74 @@
  #include "engines/grim/set.h"
  #include "engines/grim/emi/modelemi.h"
  
@@ -77,6 +129,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
 +// line up with the half-size screen grid. plain: one sample (z values, movie frames).
 +// Otherwise a box filter; with useKey the result is key when three or four of the four are key.
 +bool g_scoutPreHalved = false;
++bool g_scoutNice = false; // "Picture: nice": see scoutUnderUse()
 +static void scoutHalve(const Graphics::Surface &src, int x0, int y0, Graphics::Surface &dst, uint32 key, bool useKey, bool plain);
 +
 +// Called by the bitmap loader after each image: halve it in place. False when the render is at full size.
@@ -130,7 +183,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  GfxBase *CreateGfxTinyGL() {
  	return new GfxTinyGL();
  }
-@@ -86,10 +152,15 @@
+@@ -86,10 +153,17 @@
  
  	_pixelFormat = g_system->getScreenFormat();
  	debug(2, "INFO: TinyGL front buffer pixel format: %s", _pixelFormat.toString().c_str());
@@ -138,6 +191,8 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
 +	s_div = _gameWidth / screenW; // scout
 +	s_shift = (s_div == 2) ? 1 : 0;
 +	s_nearest = getenv("GRIM_NEAREST") != nullptr;
++	if (getenv("GRIM_NICE"))
++		g_scoutNice = true;
 +	s_lean = getenv("GRIM_LEAN") != nullptr;
 +	uint32 dcmem = getenv("GRIM_DCMEM") ? atoi(getenv("GRIM_DCMEM")) * 1024 : 5 * 1024 * 1024;
 +	TinyGL::createContext(screenW, screenH, _pixelFormat, 256, true, ConfMan.getBool("dirtyrects"), dcmem);
@@ -148,7 +203,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  
  	_currentShadowArray = nullptr;
  	tglViewport(0, 0, _screenWidth, _screenHeight);
-@@ -176,12 +247,39 @@
+@@ -176,12 +250,121 @@
  	tglClear(TGL_DEPTH_BUFFER_BIT);
  }
  
@@ -165,12 +220,94 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
 +namespace Grim {
 +static bool s_filmDirect = false; // the port has the film's picture, not _smushImage (prepareMovieFrame())
 +
++// scout: "Picture: nice" (port/nice_mix.h). The background of the camera in use, as painted
++// (640x480) and halved as drawBitmap() blits it. One at a time: 768 KB.
++} // namespace Grim
++extern "C" void grim_port_under(const unsigned short *full, const unsigned short *half, unsigned serial) __attribute__((weak));
++namespace Grim {
++bool scoutLoadFullBm(const Common::String &fname, int image, Graphics::Surface &out); // bitmap.cpp
++static Common::String s_underName;
++static int s_underImage = -1;
++static Graphics::Surface s_underFull, s_underHalf;
++static unsigned s_underSerial = 0;
++static bool s_underOk = false;   // the two surfaces hold s_underName
++static bool s_underSeen = false; // drawn in this frame
++
++static void scoutUnderDrop() {
++	if (!s_underName.empty() || s_underFull.getPixels()) {
++		TinyGL::scoutJoin(); // the present job may read them
++		if (grim_port_under)
++			grim_port_under(nullptr, nullptr, 0);
++		s_underFull.free();
++		s_underHalf.free();
++		s_underName.clear();
++		s_underOk = false;
++	}
++}
++
++// The first whole-screen picture of a frame is the background.
++static void scoutUnderUse(const Bitmap *bitmap, int x, int y) {
++	if (s_underSeen || !grim_port_under || s_div != 2 || x != 0 || y != 0 || bitmap->getWidth() != 640 ||
++	    bitmap->getHeight() != 480 || bitmap->getHasTransparency() || bitmap->getNumImages() != 1) // one image: a film of pictures would be read anew at each
++		return;
++	const int image = bitmap->getActiveImage() - 1;
++	if (bitmap->getFilename() != s_underName || image != s_underImage) {
++		scoutUnderDrop();
++		s_underName = bitmap->getFilename();
++		s_underImage = image;
++		s_underOk = scoutLoadFullBm(s_underName, image, s_underFull);
++		if (s_underOk) {
++			// What scoutHalve() gives for a whole picture at (0, 0), without its edge cases; a
++			// 2x2 with the key colour in it goes the slow way. It must be the same to the bit:
++			// the port compares these pixels with the game's picture.
++			const uint16 key = (uint16)s_underFull.format.ARGBToColor(0, 255, 0, 255);
++			s_underHalf.create(320, 240, s_underFull.format);
++			bool slow = false;
++			for (int hy = 0; hy < 240 && !slow; hy++) {
++				const uint16 *ra = (const uint16 *)s_underFull.getBasePtr(0, hy * 2);
++				const uint16 *rb = ra + 640;
++				uint16 *d = (uint16 *)s_underHalf.getBasePtr(0, hy);
++				for (int hx = 0; hx < 320; hx++) {
++					const uint p0 = ra[hx * 2], p1 = ra[hx * 2 + 1], p2 = rb[hx * 2], p3 = rb[hx * 2 + 1];
++					if (p0 == key || p1 == key || p2 == key || p3 == key) {
++						slow = true;
++						break;
++					}
++					const uint r = (p0 >> 11) + (p1 >> 11) + (p2 >> 11) + (p3 >> 11);
++					const uint g = ((p0 >> 5) & 63) + ((p1 >> 5) & 63) + ((p2 >> 5) & 63) + ((p3 >> 5) & 63);
++					const uint bl = (p0 & 31) + (p1 & 31) + (p2 & 31) + (p3 & 31);
++					uint16 v = (uint16)(((r >> 2) << 11) | ((g >> 2) << 5) | (bl >> 2));
++					if (v == key)
++						v ^= 1;
++					d[hx] = v;
++				}
++			}
++			if (slow) {
++				s_underHalf.free();
++				scoutHalve(s_underFull, 0, 0, s_underHalf, key, true, false);
++			}
++			s_underSerial++;
++		}
++	}
++	s_underSeen = s_underOk;
++}
++
  void GfxTinyGL::flipBuffer(bool opportunistic) {
 +	if (s_filmDirect && (g_grim->getMode() != GrimEngine::SmushMode || !g_movie || !g_movie->isPlaying())) {
 +		// scout: the film is over (its player ends it on the timer's thread, and frees the picture)
 +		grim_port_film(nullptr, 0, 0);
 +		s_filmDirect = false;
 +	}
++	if (!g_scoutNice)
++		scoutUnderDrop();
++	else if (grim_port_under) {
++		TinyGL::scoutJoin();
++		if (s_underSeen && !s_filmDirect)
++			grim_port_under((const unsigned short *)s_underFull.getPixels(), (const unsigned short *)s_underHalf.getPixels(), s_underSerial);
++		else
++			grim_port_under(nullptr, nullptr, 0);
++	}
++	s_underSeen = false;
  	if (opportunistic) {
 +		TinyGL::scoutJoin(); // scout: one thread at a time in the backend's picture
  		g_system->updateScreen();
@@ -188,7 +325,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  	Common::List<Common::Rect> dirtyAreas;
  	TinyGL::presentBuffer(dirtyAreas);
  
-@@ -902,17 +1000,33 @@
+@@ -902,17 +1085,33 @@
  	tglDisable(TGL_LIGHT0 + lightId);
  }
  
@@ -225,7 +362,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  				uint16 val = bufPtr[i];
  				// fix the value if it is incorrectly set to the bitmap transparency color
  				if (val == 0xf81f) {
-@@ -920,6 +1034,7 @@
+@@ -920,6 +1119,7 @@
  				}
  				buf[i] = ((uint32)val) * 0x10000 / 100 / (0x10000 - val) << 14;
  			}
@@ -233,7 +370,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  			bitmap->_data[pic].free();
  			bitmap->_data[pic] = buffer;
  			imgs[pic] = tglGenBlitImage();
-@@ -929,9 +1044,21 @@
+@@ -929,9 +1129,21 @@
  		for (int i = 0; i < bitmap->_numImages; ++i) {
  			imgs[i] = tglGenBlitImage();
  			const Graphics::Surface &imageBuffer = bitmap->getImageData(i);
@@ -256,11 +393,13 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  }
  
  void GfxTinyGL::drawBitmap(const Bitmap *bitmap, int x, int y, uint32 layer) {
-@@ -992,12 +1119,12 @@
+@@ -992,12 +1204,14 @@
  			tglEnable(TGL_BLEND);
  			tglBlendFunc(TGL_SRC_ALPHA, TGL_ONE_MINUS_SRC_ALPHA);
  		}
 -		tglBlit(b[num], x, y);
++		if (g_scoutNice)
++			scoutUnderUse(bitmap, x, y);
 +		tglBlit(b[num], x >> s_shift, y >> s_shift);
  		if (bitmap->getHasTransparency()) {
  			tglDisable(TGL_BLEND);
@@ -271,7 +410,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  	}
  }
  
-@@ -1042,9 +1169,15 @@
+@@ -1042,9 +1256,15 @@
  		userData[j].width = buf.w;
  		userData[j].height = buf.h;
  		userData[j].image = tglGenBlitImage();
@@ -288,7 +427,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  
  		if (g_grim->getGameType() == GType_MONKEY4) {
  			userData[j].y -= font->getBaseOffsetY();
-@@ -1063,7 +1196,7 @@
+@@ -1063,7 +1283,7 @@
  		tglBlendFunc(TGL_SRC_ALPHA, TGL_ONE_MINUS_SRC_ALPHA);
  		int numLines = text->getNumLines();
  		for (int i = 0; i < numLines; ++i) {
@@ -297,7 +436,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  		}
  		tglDisable(TGL_BLEND);
  	}
-@@ -1091,10 +1224,17 @@
+@@ -1091,10 +1311,17 @@
  	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_WRAP_S, TGL_REPEAT);
  	tglTexParameteri(TGL_TEXTURE_2D, TGL_TEXTURE_WRAP_T, TGL_REPEAT);
  
@@ -318,7 +457,7 @@ diff -ru -x obj patched.orig/engines/grim/gfx_tinygl.cpp patched/engines/grim/gf
  		uint8 *texdata = new uint8[texture->_width * texture->_height * 4];
  		uint8 *texdatapos = texdata;
  
-@@ -1152,17 +1292,46 @@
+@@ -1152,17 +1379,46 @@
  	return g_system->getScreenFormat();
  }
  

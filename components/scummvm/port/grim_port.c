@@ -248,6 +248,22 @@ const uint16_t* grim_port_film_now(int* width, int* height) {
     return s_film;
 }
 
+static const uint16_t* s_under_full;
+static const uint16_t* s_under_half;
+static unsigned        s_under_serial;
+
+void grim_port_under(const uint16_t* full, const uint16_t* half, unsigned serial) {
+    s_under_full   = full;
+    s_under_half   = half;
+    s_under_serial = serial;
+}
+
+const uint16_t* grim_port_under_now(const uint16_t** half, unsigned* serial) {
+    *half   = s_under_half;
+    *serial = s_under_serial;
+    return s_under_full;
+}
+
 // The end of a film: its buffer goes back, and the log gets what it cost.
 void grim_port_jpeg_close(void) {
     s_film = NULL;  // it pointed into the buffer that goes now

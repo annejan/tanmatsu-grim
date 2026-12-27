@@ -38,6 +38,7 @@
 namespace Grim {
 extern const char *g_scoutNotice;     // a line over the game's picture (grim.cpp)
 extern bool (*g_scoutMenu)();         // called at the top of every turn of the main loop (grim.cpp)
+extern bool g_scoutNice;              // "Picture: nice" (gfx_tinygl.cpp, port/nice_mix.h)
 int scoutWalkMode(int tank);          // 1 tank, 0 modern, -1 asks; answers what it is now
 }
 
@@ -51,7 +52,7 @@ enum Page { kClosed, kMain, kOptions, kKeys, kStart };
 enum Did { kNothing, kUp, kDown, kLeft, kRight, kChoose, kBack, kClose };
 enum RowId {
 	kRowBack, kRowSave, kRowLoad, kRowOptions, kRowLeave,
-	kRowVolume, kRowTextSpeed, kRowSpeech, kRowWalking, kRowKeys,
+	kRowVolume, kRowTextSpeed, kRowSpeech, kRowWalking, kRowPicture, kRowKeys,
 	kRowContinue, kRowNew, kRowNone
 };
 
@@ -236,6 +237,7 @@ void makeRows() {
 		addRow("Text speed", kRowTextSpeed, true, number);
 		addRow("Speech", kRowSpeech, true, speechName(g_grim->getSpeechMode()));
 		addRow("Walking", kRowWalking, true, Grim::scoutWalkMode(-1) ? "tank" : "modern");
+		addRow("Picture", kRowPicture, true, Grim::g_scoutNice ? "nice" : "fast");
 		addRow("Keys", kRowKeys);
 		break;
 	}
@@ -293,6 +295,8 @@ const char *rowHelp(RowId id) {
 		return canSave() ? "Saves where you are, then back to the launcher" : nullptr;
 	case kRowWalking:
 		return Grim::scoutWalkMode(-1) ? "Tank: Left and Right turn Manny, Up walks" : "Modern: Manny walks where the arrow points";
+	case kRowPicture:
+		return Grim::g_scoutNice ? "Nice: sharp backgrounds; slower in busy places" : "Fast: the whole picture at half size";
 	case kRowTextSpeed:
 		return "How long a line of text stays: 1 short, 10 long";
 	default:
@@ -520,6 +524,10 @@ void change(RowId id, int by) {
 	case kRowWalking:
 		Grim::scoutWalkMode(Grim::scoutWalkMode(-1) ? 0 : 1);
 		break;
+	case kRowPicture:
+		Grim::g_scoutNice = !Grim::g_scoutNice;
+		keepBool("port_nice", Grim::g_scoutNice);
+		break;
 	default:
 		return;
 	}
@@ -708,6 +716,8 @@ void startUp() {
 		const int slot = ConfMan.getInt("port_slot");
 		s_slot = slot >= 1 && slot <= 4 ? slot : 1;
 	}
+	if (ConfMan.hasKey("port_nice"))
+		Grim::g_scoutNice = ConfMan.getBool("port_nice");
 	if (ConfMan.hasKey("port_volume"))
 		grim_port_volume(ConfMan.getInt("port_volume"));
 	if (slotUsed(0) && getenv("GRIM_TEST") == nullptr && !ConfMan.hasKey("save_slot")) {

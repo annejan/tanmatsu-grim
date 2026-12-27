@@ -16,6 +16,7 @@
 #include "tanmatsu_backend.h"
 #include "grim_port.h"
 #include "film_mix.h"
+#include "nice_mix.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -347,7 +348,8 @@ uint16_t TanmatsuGraphicsManager::cursorColor(uint32 pixel, bool* transparent) c
     return rgb565(r, g, b);
 }
 
-void TanmatsuGraphicsManager::drawCursor(uint16_t* out, int width, int height) {
+// scale 2: out is twice width by twice height, and each pixel of the pointer is 2x2 in it.
+void TanmatsuGraphicsManager::drawCursor(uint16_t* out, int width, int height, int scale) {
     if (!_cursorVisible || _cursor.w == 0 || _cursor.h == 0) {
         return;
     }
@@ -381,7 +383,10 @@ void TanmatsuGraphicsManager::drawCursor(uint16_t* out, int width, int height) {
             }
             bool     transparent = false;
             uint16_t color       = cursorColor(pixel, &transparent);
-            if (!transparent) {
+            if (!transparent && scale == 2) {
+                uint16_t* to = out + (y * 2) * (width * 2) + x * 2;
+                to[0] = to[1] = to[width * 2] = to[width * 2 + 1] = color;
+            } else if (!transparent) {
                 out[y * width + x] = color;
             }
         }
@@ -404,6 +409,7 @@ void TanmatsuGraphicsManager::setPresentSize(int width, int height) {
     }
     _outWidth  = width;
     _outHeight = height;
+    _niceSerial[0] = _niceSerial[1] = 0;
     // A 320x200 game was drawn for a 4:3 monitor: its pixels are 1.2 times
     // as tall as they are wide. So are 640x400 ones.
     const bool tall = (width == 320 && height == 200) || (width == 640 && height == 400);
@@ -489,6 +495,7 @@ void TanmatsuGraphicsManager::updateScreen() {
             setPresentSize(cw, ch);
             uint16_t* to = _out[_outIndex];
             if (to != nullptr) {
+                _niceSerial[_outIndex] = 0;
                 memcpy(to, cover, (size_t)cw * ch * 2);
                 display_present_async(to);
                 _outIndex ^= 1;
@@ -526,6 +533,7 @@ void TanmatsuGraphicsManager::updateScreen() {
         if (zero && ((uintptr_t)film & 63) == 0 && film_text_empty(text, _screen.w, _screen.h)) {
             display_present_async(film);
         } else {
+            _niceSerial[_outIndex] = 0;
             film_mix(out, film, text, _screen.w, _screen.h);
             display_present_async(out);
             _outIndex ^= 1;
@@ -534,6 +542,44 @@ void TanmatsuGraphicsManager::updateScreen() {
         grim_port_present_us  = grim_port_present_us + (uint32_t)(grim_port_us() - present_start);
         return;
     }
+    // "Picture: nice": the painted background at 640x480 behind the game's picture.
+    {
+        const uint16_t* half   = nullptr;
+        unsigned        serial = 0;
+        const uint16_t* full   = film == nullptr ? grim_port_under_now(&half, &serial) : nullptr;
+        if (full != nullptr && !_overlayVisible && _shakeX == 0 && _shakeY == 0 && _screen.w == NICE_W &&
+            _screen.h == NICE_H && _screen.format.bytesPerPixel == 2 && _screen.format != kFormat555) {
+            setPresentSize(NICE_W * 2, NICE_H * 2);
+            out = _out[_outIndex];
+            if (out == nullptr) {
+                return;
+            }
+            if (_niceSerial[_outIndex] != serial) {
+                memset(_niceClean[_outIndex], 0, sizeof(_niceClean[0]));
+                _niceSerial[_outIndex] = serial;
+            }
+            nice_mix(out, (const uint16_t*)_screen.getPixels(), full, half, _niceClean[_outIndex]);
+            if (_cursorVisible && _cursor.w != 0) {
+                // the pointer, doubled like the game's picture; its rows are written again next time
+                const int top = _mouseY - _cursorHotY;
+                drawCursor(out, NICE_W, NICE_H, 2);
+                for (int y = top < 0 ? 0 : top; y < top + _cursor.h && y < NICE_H; y++) {
+                    _niceClean[_outIndex][y] = 0;
+                }
+            }
+            display_present_async(out);
+            _outIndex            ^= 1;
+            grim_port_pictures    = grim_port_pictures + 1;
+            grim_port_present_us  = grim_port_present_us + (uint32_t)(grim_port_us() - present_start);
+            return;
+        }
+    }
+    setPresentSize(width, height);
+    out = _out[_outIndex];
+    if (out == nullptr) {
+        return;
+    }
+    _niceSerial[_outIndex] = 0;
     if (_overlayVisible) {
         for (int y = 0; y < height; y++) {
             memcpy(out + y * width, _overlay.getBasePtr(0, y), width * 2);

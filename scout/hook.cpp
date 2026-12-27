@@ -263,6 +263,21 @@ __attribute__((noinline)) void grim_scout_cgdump() { __asm__(""); }
 }
 
 #include "../components/scummvm/port/film_mix.h"
+#include "../components/scummvm/port/nice_mix.h"
+// "Picture: nice": what the engine hands over (grim_port_under()), mixed each frame as the
+// badge's backend does it, into two buffers in turn, so that its cost is in the frame's count.
+const unsigned short *g_hookUnderFull, *g_hookUnderHalf;
+unsigned g_hookUnderSerial;
+static uint16_t g_hookNice[2][640 * 480];
+static unsigned g_hookNiceSerial[2];
+static uint8_t g_hookNiceClean[2][240];
+static int g_hookNiceAt;
+static bool g_hookNiceShown; // g_hookNice[g_hookNiceAt ^ 1] is this frame's picture
+extern "C" void grim_port_under(const unsigned short *full, const unsigned short *half, unsigned serial) {
+	g_hookUnderFull = full;
+	g_hookUnderHalf = half;
+	g_hookUnderSerial = serial;
+}
 const unsigned short *g_hookFilm; // a large film's picture (grim_port_film())
 const unsigned short *g_hookCover; // the port's own screen, 800x480 (grim_port_cover())
 namespace {
@@ -366,6 +381,26 @@ void init() {
 }
 
 void endOfFrame() {
+	g_hookNiceShown = false;
+	if (g_hookUnderFull && !g_hookFilm) {
+		Graphics::Surface gl;
+		TinyGL::getSurfaceRef(gl);
+		if (gl.w == 320 && gl.h == 240 && gl.format.bytesPerPixel == 2) {
+			const long long c0 = readCount();
+			if (g_hookNiceSerial[g_hookNiceAt] != g_hookUnderSerial) {
+				memset(g_hookNiceClean[g_hookNiceAt], 0, 240);
+				g_hookNiceSerial[g_hookNiceAt] = g_hookUnderSerial;
+			}
+			nice_mix(g_hookNice[g_hookNiceAt], (const uint16_t *)gl.getPixels(), g_hookUnderFull, g_hookUnderHalf, g_hookNiceClean[g_hookNiceAt]);
+			int clean = 0;
+			for (int y = 0; y < 240; y++)
+				clean += g_hookNiceClean[g_hookNiceAt][y];
+			g_hookNiceAt ^= 1;
+			g_hookNiceShown = true;
+			if (g_log) // n: what the mix cost, and the rows it found untouched
+				fprintf(g_log, "n %ld %lld %d\n", g_frame, readCount() - c0, clean);
+		}
+	}
 	long long c = readCount();
 	if (g_log) {
 		fprintf(g_log, "f %ld %lld\n", g_frame, c - g_lastCount);
@@ -502,6 +537,27 @@ void endOfFrame() {
 				fclose(f);
 				if (g_log)
 					fprintf(g_log, "# shot 800x480 menu\n");
+				g_system->unlockScreen();
+			} else if (sf && g_hookNiceShown && !g_hookFilm) {
+				FILE *f = fopen(l.arg.c_str(), "wb");
+				fprintf(f, "P6 640 480 255\n");
+				for (int i = 0; i < 640 * 480; i++) {
+					byte r, g, b;
+					sf->format.colorToRGB(g_hookNice[g_hookNiceAt ^ 1][i], r, g, b);
+					fputc(r, f); fputc(g, f); fputc(b, f);
+				}
+				fclose(f);
+				// and the game's own picture beside it, to compare: <name>.game.ppm
+				f = fopen((l.arg + ".game.ppm").c_str(), "wb");
+				fprintf(f, "P6 320 240 255\n");
+				for (int i = 0; i < 320 * 240; i++) {
+					byte r, g, b;
+					sf->format.colorToRGB(((const uint16_t *)sf->getPixels())[i], r, g, b);
+					fputc(r, f); fputc(g, f); fputc(b, f);
+				}
+				fclose(f);
+				if (g_log)
+					fprintf(g_log, "# shot 640x480 nice\n");
 				g_system->unlockScreen();
 			} else if (sf && g_hookFilm && sf->w == 320 && sf->h == 240 && sf->format.bytesPerPixel == 2) {
 				// a large film: the panel's picture, 640x480
