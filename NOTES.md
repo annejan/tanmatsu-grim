@@ -675,6 +675,13 @@ push). No history changes from here on.
   the entry with a local release build as a stand-in, the release notes
   and the pull request text. The pair for the card and the store must be
   the one CI builds from the tag.
+- The first CI run (52039767938, `bf4bb90`) is green. Its pair (app
+  2,049,696 bytes, plugin 3,292,064) went to the card at 03:10, both files
+  read back and compared equal. Started once: `last.txt` reads "Grim
+  Fandango 0.1.0 (release build of Dec 27 2026 01:47:03)", running,
+  `mo.set`, 71 pictures in 20 s. Back to the launcher with
+  `badge_recover` and the local ELF of the same commit (CI keeps none).
+  AppFS without the app; the card's metadata has `repository_url`.
 
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
