@@ -81,15 +81,15 @@ again on demand. Not built.
 
 | Build | What changed | Result |
 |---|---|---|
-| 1 (c85ded4) | The sibling's scaffold with the grim engine as the only plugin, TinyGL in the plugin, the patch, the timed run | Ran on the badge at about 12:50: see "First badge test" |
-| 2 (e994461) | `sqrt()` on the FPU in the plugin (`port/grim_fastmath.h`), the docks before the casino in the timed run, no wait for a key after an error in a timed run | built, never ran: build 3 came first |
-| 3 (ffa8fd9) | Float constants and float maths in the plugin (`-fsingle-precision-constant`, `sin` to `sinf` and so on), jump tables back on (`-fjump-tables -ftree-switch-conversion` against ESP-IDF's default), the kit's tick profiler, a count of heap calls a turn | built, never ran: the badge hung under another port |
-| 4 (28d7007) | List nodes of TinyGL's draw calls and dirty rectangles from a pool (`GRIM_NODE_POOL` in `port/grim_fastmath.h`) | PC: 3021 heap calls a frame in the casino become 385. Its plugin is in the card staging |
-| 5 (87d4f3e) | The picture on a second thread (`GRIM_ASYNC`, `scout/apply-cuts9.py`): `flipBuffer()` hands the compare, the rasteriser and the copy to the screen to a worker on core 1; the timed run measures docks and casino with and without | PC: 2258 frames of the seven-set tour identical to the same work done in turn |
-| 6 (6e5f661) | Matrix inverse in single precision; time of the present job and of the wait for it in each line | Badge 14:19: docks, one thread, 5.13 turns a second idle and 5.14 turning. At the switch to the worker the engine's task stopped: ESP-IDF's `pthread_self()` asserts in a task that `pthread_create()` did not make |
-| 7 (9ff1ad2) | The app's 3D maths (`math/*.cpp`) with the float flags too, `floor`/`ceil`/`fmod` as float, thread identity from `xTaskGetCurrentTaskHandle()` | not run by itself |
-| 8 (c7dd665) | Timed run with the casino first, degrees turned and the name of the set in each line | Badge 14:31 to 14:33: see "Second badge test" |
-| 9 (935a438) | The playable build: arrows as keys, Shift as the run key, F2 save and F3 load, speech and effects (WAV chunk walk), silent in-scene movies, a message past the pack, timed run armed by `timed.txt` | PC checks only |
+| 1 (02f91b1) | The sibling's scaffold with the grim engine as the only plugin, TinyGL in the plugin, the patch, the timed run | Ran on the badge at about 12:50: see "First badge test" |
+| 2 (d7ae643) | `sqrt()` on the FPU in the plugin (`port/grim_fastmath.h`), the docks before the casino in the timed run, no wait for a key after an error in a timed run | built, never ran: build 3 came first |
+| 3 (5d755dc) | Float constants and float maths in the plugin (`-fsingle-precision-constant`, `sin` to `sinf` and so on), jump tables back on (`-fjump-tables -ftree-switch-conversion` against ESP-IDF's default), the kit's tick profiler, a count of heap calls a turn | built, never ran: the badge hung under another port |
+| 4 (599b266) | List nodes of TinyGL's draw calls and dirty rectangles from a pool (`GRIM_NODE_POOL` in `port/grim_fastmath.h`) | PC: 3021 heap calls a frame in the casino become 385. Its plugin is in the card staging |
+| 5 (af0b61f) | The picture on a second thread (`GRIM_ASYNC`, `scout/apply-cuts9.py`): `flipBuffer()` hands the compare, the rasteriser and the copy to the screen to a worker on core 1; the timed run measures docks and casino with and without | PC: 2258 frames of the seven-set tour identical to the same work done in turn |
+| 6 (7aba14e) | Matrix inverse in single precision; time of the present job and of the wait for it in each line | Badge 14:19: docks, one thread, 5.13 turns a second idle and 5.14 turning. At the switch to the worker the engine's task stopped: ESP-IDF's `pthread_self()` asserts in a task that `pthread_create()` did not make |
+| 7 (e01821f) | The app's 3D maths (`math/*.cpp`) with the float flags too, `floor`/`ceil`/`fmod` as float, thread identity from `xTaskGetCurrentTaskHandle()` | not run by itself |
+| 8 (f23b516) | Timed run with the casino first, degrees turned and the name of the set in each line | Badge 14:31 to 14:33: see "Second badge test" |
+| 9 (ba8028d) | The playable build: arrows as keys, Shift as the run key, F2 save and F3 load, speech and effects (WAV chunk walk), silent in-scene movies, a message past the pack, timed run armed by `timed.txt` | PC checks only |
 | 10 | Timed run waits for the game's own start, walks left and right in place, logs the distance | not yet on the badge |
 
 ## Second badge test (build 8, 2026-12-26 14:31)
@@ -342,7 +342,7 @@ I, Esc, the full stop, F2, F3 and the power button. On the PC the line,
 its removal and the quit were tested by script (`notice`, `leave`); the
 power button itself is for the badge.
 
-**Build 11** (`out/build11/`, 761a07f and the commit after it): app
+**Build 11** (`out/build11/`, 40e5a07 and the commit after it): app
 2,273,968 bytes (35 pages of 64 KB, 26 KB more than build 10), plugin
 3,256,336 bytes of 3,538,944. The timed run ends with three more phases:
 `f2_save` (the worst turn is the time of the save), `f3_load`, and
@@ -595,10 +595,15 @@ engines/grim.plg 3,292,064). The pair of build 13 that is on the card is
 kept in `out/release-0.1.0-b13/`.
 
 **For a publication** (checked on 2026-12-27):
-- History: 29 commits, 2.5 MB, one author, no session line, no game file,
-  no picture of the game, no key or token. Home paths stood in NOTES.md,
-  SCOUT.md and `scout/run.sh`; the files now say `~`. The old commits keep
-  them (the user name only).
+- History: one author, no session line, no game file, no picture of the
+  game, no key or token. Home paths and the paths of a temporary folder
+  stood in NOTES.md, SCOUT.md, `scout/run.sh` and `studies/*.json`, in 40
+  lines over the commits. The repository was never published, so the
+  history was written again with `git filter-repo --replace-text` (to `~`
+  and `/tmp/scratch`): 29 commits before this one, 1.0 MB, the tree at the
+  head the same as before (`1b9d66d`), and no commit holds such a path. All
+  commit ids changed; this file cites the new ones. A bundle of the old
+  history lies outside the repository and is not for publication.
 - `reuse --include-submodules lint`: compliant. The app repository's
   validator passes on the staged folder.
 - README for a player: where to buy, which 42 files to copy and from which
@@ -706,7 +711,7 @@ for and the heap calls each frame.
 - The badge's heap needed 3 MB less than the 32-bit PC count for the same scene (19.15 against 22.24 MB): glibc's 16-byte minimum chunk and the harness's 4 bytes a block against TLSF, and blocks under 128 bytes in internal RAM. A 32-bit PC heap figure is an upper bound. Source: NOTES.md "First badge test". Badge: yes. Belongs: storage-memory.md.
 
 - To find what grows in a long run on the PC: keep every live block with its call stack (`backtrace()`, 8 addresses) in the malloc wrapper, dump the live bytes per stack at the same place in the game twice, and subtract. One 73 s run named the three causes that a peak figure could not. Source: scout/hook.cpp (hdAdd, hdDump), scout/heapdiff.py. Badge: no. Belongs: diagnostics.md, "Test on the host first".
-- TinyGL's triangle rasteriser is 1.86 MB of RV32 code at -O2 (every option is a template argument): in the app it made a 4.47 MB binary, over the 3200K limit. In the plugin the app is 2.25 MB (35 pages) and the plugin 3.24 MB. Source: components/scummvm/CMakeLists.txt (tinygl_srcs), build.log of c85ded4. Badge: no. Belongs: scaffold/size-and-make.md.
+- TinyGL's triangle rasteriser is 1.86 MB of RV32 code at -O2 (every option is a template argument): in the app it made a 4.47 MB binary, over the 3200K limit. In the plugin the app is 2.25 MB (35 pages) and the plugin 3.24 MB. Source: components/scummvm/CMakeLists.txt (tinygl_srcs), build.log of 02f91b1. Badge: no. Belongs: scaffold/size-and-make.md.
 
 - A test pack for a game with archive files: log every file the engine opens on the PC, and every file it only asks for by name (an existence check loads nothing, but a missing set picture later crashed the PC build), then write the archives again with only those files. 41 MB instead of 1.3 GB, and the PC build can run on the pack before the badge does. Source: tools/testpack.py, scout/apply-cuts7.py. Badge: no. Belongs: storage-memory.md.
 - Two workers under one parent session share one MCP claim: `badge_status` shows the other worker's claim as "(yours)". The claim does not keep them apart; messages must. Source: badge_status on 2026-12-26 12:10. Badge: yes. Belongs: shared-badge.md.
