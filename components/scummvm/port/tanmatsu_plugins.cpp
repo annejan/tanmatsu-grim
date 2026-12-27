@@ -337,7 +337,7 @@ class TanmatsuPluginProvider : public FilePluginProvider {
             static char text[420];
             if (s_other_build[0] != 0) {
                 snprintf(text, sizeof(text),
-                         "The app and its engine file are not of the same build.\n\n"
+                         "The app and its engine file do not match.\n\n"
                          "%s\nbelongs to another version of the app.\n\n"
                          "Copy grim.plg of the same download as the app to\n"
                          "%s/engines on the SD card, or install the app again.",
