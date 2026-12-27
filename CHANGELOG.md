@@ -12,3 +12,5 @@ The first version.
 - One save game: F2 saves, F3 loads.
 - The power button asks and leaves.
 - English texts.
+- `/grim/last.txt` tells what the app drew last: version, scene, pictures
+  shown, free memory.

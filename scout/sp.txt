@@ -1,0 +1,18 @@
+30 key 27 down
+31 key 27 up
+200 key 27 down
+201 key 27 up
+400 lua start_script(function() cn:switch_to_set() manny:put_in_set(cn) manny:setpos(0,0,0) end)
+500 mark cn_idle
+540 key 1073741904 down
+541 mark cn_walk
+600 key 1073741904 up
+601 mark end
+620 lua start_script(function() dd:switch_to_set() manny:put_in_set(dd) manny:setpos(0,0,0) end)
+800 mark dd_idle
+840 key 1073741904 down
+841 mark dd_walk
+900 key 1073741904 up
+901 mark end
+905 shot out/film/sp_dd.ppm
+910 quit

@@ -503,6 +503,110 @@ and no error line.
   the release pair. The app is not in AppFS. `timed.txt` reads 0 and a
   release build does not read it.
 
+## Round 9 on the PC (2026-12-27 night): speed from the build 13 profile, last.txt, build 14
+
+Nothing of this round has run on the badge.
+
+**The profile of build 13 at the docks** (`out/build13/tprofile.bin`, one
+core, standing and walking; `TPHASE_START=28.342 tools/tphase.py`, the
+start of phase 1): flat, as before. By group, in percent of the samples,
+standing and walking:
+
+| Group | Functions | Standing | Walking |
+|---|---|---|---|
+| Rasteriser | `putPixelTexture`, `fillTriangle`, `putPixelDepth`, `getARGBAt`, `applyModulation` | 23 | 26 |
+| Draw calls: made, compared, replayed | `presentBufferDirtyRects`, `RasterizationDrawCall()`, `captureState`, `applyState`, `operator==`, `memcmp`, `execute` | 22 | 20 |
+| Vertices | `gl_shade_vertex`, `gl_vertex_transform`, `gl_transform_to_viewport`, `glopVertex` | 17 | 16 |
+| The API's way in | `gl_add_op`, `gl_get_context`, `tgl*` | 9 | 6 |
+
+The casino is not in that profile (the intro film played over it).
+
+**The PC run for speed** (`scout/sp.sh`, script `sp.txt`: casino and docks,
+41 frames standing and 60 walking each, the badge's switches) gives
+instructions a frame and one hash over the picture hashes of all 900
+frames. Two builds are compared with it, so the heap of both must lie at
+the same addresses (Lua 3.1 hashes by address): the harness moves the break
+to a fixed address before the first allocation (`fixedBreak()` in
+`scout/hook.cpp`), the run needs `setarch -R`, and the binary, the script
+and the log run under fixed names (`sp.sh` copies them: a path of another
+length is in the first allocations and moves every later block). Another
+layout of the heap is another run of the game: the same build gave 24.4 M
+and 26.7 M a frame for the docks walking under two layouts. Compare two
+builds under one layout only.
+
+**Three steps, pictures identical** (`scout/apply-cuts16.py` to `18`):
+
+| Step | What | Casino walking | Docks standing | Docks walking |
+|---|---|---|---|---|
+| before (build 13) | | 20.30 M | 26.59 M | 33.77 M |
+| 16 | The textured pixel compiled into the span loop for opaque triangles (32 of 256 variants); upstream calls a function with 28 arguments for each pixel, 17 of them references, and two more functions from there | 18.00 | 23.48 | 28.60 |
+| 17 | A span that lies inside the clip rectangle asks once, not for each pixel; palette texels read in the loop (no virtual call); `tglVertex`, `tglNormal`, `tglTexCoord` call their operation directly | 17.62 | 23.05 | 27.77 |
+| 18 | The context's state saved once for a row of draw calls in a present and put back once, and not set again when the next call has the same state and clip rectangle; upstream saved, set and restored some 70 fields for every face | 17.12 | 22.32 | 26.70 |
+
+That is 16 % fewer instructions in the casino and 21 % at the docks
+(under the layout of `sp.sh` as it is now: 21.75 M to 18.09 M and 31.20 M
+to 24.44 M, 17 % and 22 %).
+A tour of 19 sets with walking (`tour9.txt`, 5618 frames) gives the same
+hash for the build before and the build after: no picture differs.
+Without the fixed heap the two builds differed from frame 423 on, by the
+order of a Lua table, not by a pixel of the rasteriser.
+
+Estimate for the badge, not measured: the docks walking from 7.8 to 9 or
+10 turns a second, the casino from 9.6 to about 11. Calls with many
+arguments cost more on RV32 than on the PC (eight go in registers), so
+step 16 may give more there than here.
+
+**What the rasteriser still costs at the docks.** 2644 triangles a frame
+make 29,000 spans for 44,000 pixels: a span is 1.5 pixels long. The models
+were made for 640x480; at 320x240 the cost is the set-up of a span (two
+float divisions for the perspective) as much as the pixels. A triangle
+routine for triangles of a few pixels would be the next step; it must give
+the same pixels.
+
+**Tried and left:** without dirty rectangles (`--no-dirtyrects`) the docks
+walking cost 26.1 M against 27.8 M, but standing 27.7 M against 23.1 M and
+the casino 25.1 M against 17.6 M. Lighting (`gl_shade_vertex`, 3.0 M a
+frame, 7200 vertices with four to six lights) has nothing to take without
+changing the order of float operations, and with it the pictures.
+
+**Found on the way:** the rasteriser's variants are 1.37 MB of the plugin
+(224 `putPixelTexture` and 272 `fillTriangle` bodies); fog, stencil and
+blending variants are most of them. Leaving out what the game never uses
+could give about 1 MB of PSRAM. Not done: it needs proof that the game
+never asks for them.
+
+**last.txt.** The app writes `/sd/grim/last.txt` when it has shown 30
+pictures and at each new set (`grim_port_last()`, `port/grim_port.c`; the
+call in `turn()`, `port/grim_test.cpp`): version and build kind, the set,
+pictures shown and seconds since start, free and lowest PSRAM and internal
+RAM. A second press of the power button writes "left by the power button"
+first. Release builds write it too: a start check reads the file and needs
+no camera.
+
+**The timed run skips a long film.** With the whole intro on the card
+(187 s) build 13's casino phases measured the film. Phase 0 now sends Esc
+when a film has played for 8 s, and does not count a film as "in the
+office".
+
+**Build 14** (not in git): `out/build14/` (debug: application.bin
+2,285,184, grim.plg 3,310,256 of the 3,538,944 area) and
+`out/release-0.1.0/com.annejan.grim/` (grim.bin 2,049,680 = 32 pages,
+engines/grim.plg 3,292,064). The pair of build 13 that is on the card is
+kept in `out/release-0.1.0-b13/`.
+
+**For a publication** (checked on 2026-12-27):
+- History: 29 commits, 2.5 MB, one author, no session line, no game file,
+  no picture of the game, no key or token. Home paths stood in NOTES.md,
+  SCOUT.md and `scout/run.sh`; the files now say `~`. The old commits keep
+  them (the user name only).
+- `reuse --include-submodules lint`: compliant. The app repository's
+  validator passes on the staged folder.
+- README for a player: where to buy, which 42 files to copy and from which
+  folder of the installer, the films, the keys, what nobody tried by hand.
+  `docs/release-0.1.0.md` is the text for the release.
+- Open: no remote repository, so `repository_url` is not in the metadata
+  and the CI file has never run; no play test by a person.
+
 ## What builds 3 to 5 are based on (PC, 2026-12-26 afternoon)
 
 - Heap calls in the casino, 100 frames, by call stack (`calldump` in
@@ -622,3 +726,8 @@ for and the heap calls each frame.
 - A turn of seconds some time after a scene is entered, with a row of "fopen took 19 ms" for one archive in the log, is a script that loads a costume late: every member of the archive opened the file again. Keep one handle open for the archive used last and read small members whole. Source: NOTES.md round 8. Badge: seen there (the turn), fix PC only. Belongs: port-game, symptoms (slow).
 - A save game that the PC writes in under a second and the badge in 7 to 10 s: compare the PC's instruction count for the save turn with the file size first. 70 M instructions for 3.75 MB said "the card" before any badge profile. Source: NOTES.md round 8. Badge: the times; the split PC only.
 - A file the engine needs that is neither the game's nor the app's code (ScummVM's grim-patch.lab) was on the card only because a test pack put it there: a release would have failed at the first start with the owner's own copy of the game. Start once from the list of files the README names, nothing else. Source: NOTES.md round 8. Badge: no.
+- Two builds of a Lua 3.1 game (it hashes tables by address) draw the same frames on the PC only when their heaps lie at the same addresses: a bigger binary moves the break and frame 423 differed, with no pixel of the changed code involved. Move the break to a fixed address in the harness before the first allocation, run under `setarch -R`, and run binary, script and log under fixed path names (a path of another length moved the heap by 32 bytes and the run with it). Then one hash over all frames proves "pictures identical" for a speed change. Source: scout/hook.cpp (fixedBreak), scout/sp.sh, NOTES.md round 9. Badge: no. Belongs: diagnostics.md, "Test on the host first".
+- A flat profile of a templated rasteriser can hide a per-pixel function call: TinyGL's `putPixelTexture` takes 28 arguments, 17 by reference, for each pixel, then calls two more functions. Compiling the pixel into its loop for the variants the game uses gave 15 % of a frame on the PC with identical pictures, for 52 KB of plugin. Count calls a frame with callgrind, not only cost. Source: scout/apply-cuts16.py. Badge: no (PC instructions). Belongs: symptoms/6-slow.md.
+- At half resolution a 1998 model's triangles are 1.5 pixels a span: span set-up costs as much as pixels. Divide pixels by spans before tuning the pixel. Source: NOTES.md round 9. Badge: no.
+- A release build that logs nothing should still leave one small file that says what it drew (version, scene, pictures shown, memory), written at the first pictures and at scene changes: the camera showed black for a dark room and nothing else told that the release app drew. Source: port/grim_port.c (grim_port_last). Badge: not yet.
+- A timed run's phases must check the game's mode, not only its place: with the full intro on the card the "casino" phases measured a film. Source: NOTES.md "Fourth badge test", round 9. Badge: yes.

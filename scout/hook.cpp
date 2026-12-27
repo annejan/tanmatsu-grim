@@ -55,6 +55,18 @@ void *__libc_memalign(size_t, size_t);
 }
 namespace TinyGL { uint32 scoutDrawCallPeak(); void getSurfaceRef(Graphics::Surface &surface); void scoutJoin(); }
 static size_t g_heapCur, g_heapPeak, g_heapBlocks;
+// Two builds of the program draw the same frames only when their heaps lie at the same addresses
+// (Lua 3.1 hashes by address): before the first allocation the break moves to a fixed address,
+// so the size of the binary does not shift the heap. Needs setarch -R.
+static inline void fixedBreak() {
+	static bool done;
+	if (done) return;
+	done = true;
+	const char *base = (const char *)0x4000000;
+	const char *cur = (const char *)sbrk(0);
+	if (cur < base)
+		sbrk(base - cur);
+}
 // Blocks asked for by SDL itself (its surfaces and tables) are counted apart: the badge has no SDL.
 // A call counts as SDL's when its return address lies in a libSDL mapping.
 #include <link.h>
@@ -204,13 +216,20 @@ static void mtrace(size_t n, void *ra) {
 	int l = snprintf(b, sizeof(b), "%zu %p\n", n, ra);
 	if (write(g_mtrace, b, l) < 0) {}
 }
-void *malloc(size_t n) { mtrace(n, RA); void *p = __libc_malloc(n); heapAdd(p, RA); return p; }
+// GRIM_MLIST=<n>: the first n malloc() calls with size and address on stderr, to find where the
+// heaps of two builds part.
+static void mlist(size_t n, void *p) {
+	static int left = -1;
+	if (left < 0) { const char *e = getenv("GRIM_MLIST"); left = e ? atoi(e) : 0; }
+	if (left > 0) { left--; char b[64]; int l = snprintf(b, sizeof(b), "m %zu %p\n", n, p); if (write(2, b, l)) {} }
+}
+void *malloc(size_t n) { fixedBreak(); mtrace(n, RA); void *p = __libc_malloc(n); heapAdd(p, RA); mlist(n, p); return p; }
 void free(void *p) { heapSub(p, RA); __libc_free(p); }
-void *calloc(size_t a, size_t b) { mtrace(a * b, RA); void *p = __libc_calloc(a, b); heapAdd(p, RA); return p; }
-void *realloc(void *o, size_t n) { mtrace(n, RA); heapSub(o, RA); void *p = __libc_realloc(o, n); if (p) heapAdd(p, RA); else if (n) heapAdd(o, RA); return p; }
-void *memalign(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p, RA); return p; }
-void *aligned_alloc(size_t a, size_t n) { void *p = __libc_memalign(a, n); heapAdd(p, RA); return p; }
-int posix_memalign(void **r, size_t a, size_t n) { void *p = __libc_memalign(a, n); if (!p) return 12; heapAdd(p, RA); *r = p; return 0; }
+void *calloc(size_t a, size_t b) { fixedBreak(); mtrace(a * b, RA); void *p = __libc_calloc(a, b); heapAdd(p, RA); return p; }
+void *realloc(void *o, size_t n) { fixedBreak(); mtrace(n, RA); heapSub(o, RA); void *p = __libc_realloc(o, n); if (p) heapAdd(p, RA); else if (n) heapAdd(o, RA); return p; }
+void *memalign(size_t a, size_t n) { fixedBreak(); void *p = __libc_memalign(a, n); heapAdd(p, RA); return p; }
+void *aligned_alloc(size_t a, size_t n) { fixedBreak(); void *p = __libc_memalign(a, n); heapAdd(p, RA); return p; }
+int posix_memalign(void **r, size_t a, size_t n) { fixedBreak(); void *p = __libc_memalign(a, n); if (!p) return 12; heapAdd(p, RA); *r = p; return 0; }
 }
 
 // The scripts seed rand() from the clock: always the same seed here, so two runs draw the same frames.

@@ -244,7 +244,21 @@ void hook() {
     if (s_phase == 0) {
         // The first phase lasts until the game's start has ended: a jump to another set before
         // that is undone when the start script puts Manny in his office (build 8).
-        const bool inMo = Grim::g_grim->getCurrSet() && Grim::g_grim->getCurrSet()->getName() == "mo.set" &&
+        // A film longer than eight seconds (the intro, three minutes with the full file on the
+        // card) is skipped with Esc: build 13 measured the casino with the intro still playing.
+        const bool film = Grim::g_grim->getMode() == Grim::GrimEngine::SmushMode;
+        static uint32 filmSince = 0;
+        if (!film) {
+            filmSince = 0;
+        } else if (filmSince == 0) {
+            filmSince = ms ? ms : 1;
+        } else if (ms - filmSince >= 8000) {
+            grim_port_log("GRIMTEST: Esc skips the film");
+            key(Common::KEYCODE_ESCAPE, true);
+            key(Common::KEYCODE_ESCAPE, false);
+            filmSince = 0;
+        }
+        const bool inMo = !film && Grim::g_grim->getCurrSet() && Grim::g_grim->getCurrSet()->getName() == "mo.set" &&
                           Grim::g_grim->getSelectedActor() != nullptr;
         if (!inMo)
             s_inMoSince = 0;
@@ -317,6 +331,20 @@ void turn() {
         }
         s_pendingKey = -s_pendingKey;
     }
+    // last.txt on the card: what the app drew, for a start check without a
+    // camera. Written after the first 30 pictures and at each new set: a set
+    // change takes seconds, the file some 40 ms.
+    {
+        static bool          written;
+        static Common::String lastSet;
+        Grim::Set           *set  = Grim::g_grim != nullptr ? Grim::g_grim->getCurrSet() : nullptr;
+        const char          *name = set != nullptr ? set->getName().c_str() : "";
+        if (grim_port_pictures >= 30 && (!written || lastSet != name)) {
+            written = true;
+            lastSet = name;
+            grim_port_last(name[0] != 0 ? name : "none yet (a film, or the start)", "running");
+        }
+    }
 #ifndef SCUMMVM_RELEASE
     if (s_timed)
         hook();
@@ -333,6 +361,10 @@ void portKey(int key) {
     if (key == 9) {
         if (s_leaveUntil != 0 && (int32)(g_system->getMillis() - s_leaveUntil) < 0) {
             grim_port_log("leave: second press");
+            {
+                Grim::Set *set = Grim::g_grim->getCurrSet();
+                grim_port_last(set != nullptr ? set->getName().c_str() : "none", "left by the power button");
+            }
             Grim::g_grim->quitGame();
             return;
         }

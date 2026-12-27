@@ -6,6 +6,7 @@
 #include "grim_port.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -51,6 +52,28 @@ void grim_port_log(const char* text) {
 #ifndef SCUMMVM_RELEASE
     sdlog_flush();
 #endif
+}
+
+void grim_port_last(const char* set, const char* state) {
+    FILE* f = fopen(SCUMMVM_DIR "/last.txt", "w");
+    if (f == NULL) {
+        return;
+    }
+    const esp_app_desc_t* app = esp_app_get_description();
+#ifdef SCUMMVM_RELEASE
+    const char* kind = "release";
+#else
+    const char* kind = "debug";
+#endif
+    fprintf(f, "%s %s (%s build of %s %s)\n", app->project_name, app->version, kind, app->date, app->time);
+    fprintf(f, "state: %s\n", state);
+    fprintf(f, "set: %s\n", set);
+    fprintf(f, "pictures shown: %u in %u s\n", (unsigned)grim_port_pictures, (unsigned)(esp_timer_get_time() / 1000000));
+    fprintf(f, "psram free: %u, lowest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+            (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
+    fprintf(f, "internal free: %u, lowest %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+            (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    fclose(f);
 }
 
 volatile uint32_t grim_port_allocs;

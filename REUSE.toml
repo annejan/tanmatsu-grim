@@ -85,6 +85,7 @@ SPDX-License-Identifier = "MIT OR Unlicense"
 [[annotations]]
 path = [
     "CHANGELOG.md",
+    "docs/**",
     "NOTES.md",
     "SCOUT.md",
     "results/**",

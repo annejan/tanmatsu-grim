@@ -1,7 +1,7 @@
 #!/bin/sh
 # run.sh <name> <script> [prefix command...]: one headless run of scummvm-classic on core 11.
 # Output in $R/out/<name>.{out,log}. BIN, STEP and RENDER can be set in the environment.
-R=${R:-~/scout-data/grim-run}
+R=${R:-$HOME/scout-data/grim-run}
 B=${BIN:-$HOME/Projects/tanmatsu-grim/build-host/scummvm-classic}
 name=$1; script=$2; shift 2
 # Two runs draw the same frames only when SDL does not ask udev and D-Bus (their answers differ

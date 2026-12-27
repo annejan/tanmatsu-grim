@@ -1623,6 +1623,42 @@ diff -ru -x obj patched.orig/engines/grim/savegame.cpp patched/engines/grim/save
  	Common::String s((const char *)&_sectionBuffer[_sectionPtr], len);
  	_sectionPtr += len;
  	return s;
+diff -ru -x obj patched.orig/graphics/tinygl/api.cpp patched/graphics/tinygl/api.cpp
+--- patched.orig/graphics/tinygl/api.cpp	2026-12-27 02:04:33.464948804 +0100
++++ patched/graphics/tinygl/api.cpp	2026-12-27 02:04:33.466258450 +0100
+@@ -39,6 +39,10 @@
+ 	p[3].f = z;
+ 	p[4].f = w;
+ 
++	if (c->exec_flag && !c->compile_flag && !c->print_flag) { // scout: what gl_add_op() does then
++		c->glopVertex(p);
++		return;
++	}
+ 	c->gl_add_op(p);
+ }
+ 
+@@ -65,6 +69,10 @@
+ 	p[2].f = y;
+ 	p[3].f = z;
+ 
++	if (c->exec_flag && !c->compile_flag && !c->print_flag) { // scout: what gl_add_op() does then
++		c->glopNormal(p);
++		return;
++	}
+ 	c->gl_add_op(p);
+ }
+ 
+@@ -118,6 +126,10 @@
+ 	p[3].f = r;
+ 	p[4].f = q;
+ 
++	if (c->exec_flag && !c->compile_flag && !c->print_flag) { // scout: what gl_add_op() does then
++		c->glopTexCoord(p);
++		return;
++	}
+ 	c->gl_add_op(p);
+ }
+ 
 diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/init.cpp
 --- patched.orig/graphics/tinygl/init.cpp	2026-12-26 13:44:10.663752106 +0100
 +++ patched/graphics/tinygl/init.cpp	2026-12-26 14:20:15.768426345 +0100
@@ -1739,9 +1775,21 @@ diff -ru -x obj patched.orig/graphics/tinygl/init.cpp patched/graphics/tinygl/in
  	assert(gl_ctx);
  	return gl_ctx;
  }
+diff -ru -x obj patched.orig/graphics/tinygl/list.cpp patched/graphics/tinygl/list.cpp
+--- patched.orig/graphics/tinygl/list.cpp	2026-12-27 01:55:54.230925717 +0100
++++ patched/graphics/tinygl/list.cpp	2026-12-27 02:00:37.986279414 +0100
+@@ -140,7 +140,7 @@
+ }
+ 
+ void GLContext::gl_add_op(GLParam *p) {
+-	GLContext *c = gl_get_context();
++	GLContext *c = this; // scout: was gl_get_context(), which the caller asked already
+ 
+ 	int op = p[0].op;
+ 	if (exec_flag) {
 diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/tinygl/texelbuffer.cpp
 --- patched.orig/graphics/tinygl/texelbuffer.cpp	2026-12-26 04:06:29.176077571 +0100
-+++ patched/graphics/tinygl/texelbuffer.cpp	2026-12-26 04:48:04.635270581 +0100
++++ patched/graphics/tinygl/texelbuffer.cpp	2026-12-27 02:04:33.466204669 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdlib.h>
@@ -1749,7 +1797,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/ti
  /* ScummVM - Graphic Adventure Engine
   *
   * ScummVM is the legal property of its developers, whose names
-@@ -141,7 +144,50 @@
+@@ -141,7 +144,67 @@
  	}
  };
  
@@ -1769,12 +1817,19 @@ diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/ti
 +	return pals[n++];
 +}
 +
++// scout: the rasteriser asks once for each triangle whether its texture is one of these (the
++// class is final: the address of its virtual table tells), and reads the texels itself.
++static const void *g_scoutPalVptr;
++bool scoutPalTexel(const TexelBuffer *t, const byte *&idx, const byte *&pal, bool &alpha);
++
 +class PalTexelBuffer final : public TexelBuffer {
++	friend bool scoutPalTexel(const TexelBuffer *t, const byte *&idx, const byte *&pal, bool &alpha);
 +public:
 +	PalTexelBuffer(const ScoutPalTex &p, uint width, uint height, uint textureSize, int internalformat)
 +	  : TexelBuffer(width, height, textureSize, internalformat), _pal(scoutPalette(p.colors)), _alpha(p.alpha) {
 +		_idx = (byte *)gl_malloc(width * height);
 +		memcpy(_idx, p.idx, width * height);
++		g_scoutPalVptr = *(const void *const *)this;
 +	}
 +	~PalTexelBuffer() { gl_free(_idx); }
 +
@@ -1793,6 +1848,16 @@ diff -ru -x obj patched.orig/graphics/tinygl/texelbuffer.cpp patched/graphics/ti
 +	const byte *_pal;
 +	bool _alpha;
 +};
++
++bool scoutPalTexel(const TexelBuffer *t, const byte *&idx, const byte *&pal, bool &alpha) {
++	if (!t || !g_scoutPalVptr || *(const void *const *)t != g_scoutPalVptr)
++		return false;
++	const PalTexelBuffer *p = static_cast<const PalTexelBuffer *>(t);
++	idx = p->_idx;
++	pal = p->_pal;
++	alpha = p->_alpha;
++	return true;
++}
 +
  TexelBuffer *createNearestTexelBuffer(const byte *buf, const Graphics::PixelFormat &pf, uint format, uint type, uint width, uint height, uint textureSize, int internalformat) {
 +	if (g_scoutPalTex.idx)
@@ -1921,9 +1986,30 @@ diff -ru -x obj patched.orig/graphics/tinygl/zblit.cpp patched/graphics/tinygl/z
  	if (blitImage != nullptr) {
  		blitImage->dispose();
  	}
+diff -ru -x obj patched.orig/graphics/tinygl/zbuffer.h patched/graphics/tinygl/zbuffer.h
+--- patched.orig/graphics/tinygl/zbuffer.h	2026-12-27 01:55:54.230866235 +0100
++++ patched/graphics/tinygl/zbuffer.h	2026-12-27 02:04:33.465551249 +0100
+@@ -381,6 +381,17 @@
+ 	                     int &dzdx, int &dsdx, int &dtdx, int &drdx, int &dgdx, int &dbdx, uint dadx,
+ 	                     uint &fog, int fog_r, int fog_g, int fog_b, int &dfdx);
+ 
++	// scout: the same pixel, compiled into the caller
++	template <bool kDepthWrite, bool kSmoothMode, bool kFogMode, bool kEnableAlphaTest, bool kEnableScissor, bool kEnableBlending, bool kStencilEnabled, bool kDepthTestEnabled>
++	FORCEINLINE void scoutPutPixelTexture(int fbOffset, const TexelBuffer *texture,
++						 FrameBuffer::ColorMode colorMode,
++	                     uint wrap_s, uint wrap_t, uint *pz, byte *ps, int _a,
++	                     int x, int y, uint &z, int &t, int &s,
++	                     uint &r, uint &g, uint &b, uint &a,
++	                     int &dzdx, int &dsdx, int &dtdx, int &drdx, int &dgdx, int &dbdx, uint dadx,
++	                     uint &fog, int fog_r, int fog_g, int fog_b, int &dfdx,
++	                     bool scoutIn, const byte *scoutIdx, const byte *scoutPal, bool scoutAlpha);
++
+ 	template <bool kDepthWrite, bool kEnableScissor, bool kStencilEnabled, bool kDepthTestEnabled>
+ 	void putPixelDepth(uint *pz, byte *ps, int _a, int x, int y, uint &z, int &dzdx,
+ 					   bool stippleEnabled);
 diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tinygl/zdirtyrect.cpp
 --- patched.orig/graphics/tinygl/zdirtyrect.cpp	2026-12-26 03:24:49.627232566 +0100
-+++ patched/graphics/tinygl/zdirtyrect.cpp	2026-12-26 13:25:17.267689978 +0100
++++ patched/graphics/tinygl/zdirtyrect.cpp	2026-12-27 02:08:41.570881897 +0100
 @@ -1,3 +1,6 @@
 +#define FORBIDDEN_SYMBOL_ALLOW_ALL
 +#include <stdio.h>
@@ -2004,8 +2090,15 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  void GLContext::presentBufferDirtyRects(Common::List<Common::Rect> &dirtyAreas) {
  	typedef Common::List<DrawCall *>::const_iterator DrawCallIterator;
  	typedef Common::List<DirtyRectangle>::iterator RectangleIterator;
-@@ -211,6 +257,11 @@
+@@ -207,15 +253,24 @@
+ 		}
+ 
+ 		// Execute draw calls.
++		RasterizationDrawCall::scoutRun(true);
+ 		for (auto &drawCall : _drawCallsQueue) {
  			Common::Rect drawCallRegion = drawCall->getDirtyRegion();
++			if (drawCall->getType() != DrawCall::DrawCall_Rasterization)
++				RasterizationDrawCall::scoutEndRow();
  			for (auto &rect : rectangles) {
  				Common::Rect dirtyRegion = rect.rectangle;
 +				if (scoutClip()) { // scout: rasterise only one part of the screen
@@ -2016,7 +2109,13 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  				if (dirtyRegion.intersects(drawCallRegion)) {
  					drawCall->execute(true, &dirtyRegion);
  				}
-@@ -247,6 +298,15 @@
+ 			}
+ 		}
++		RasterizationDrawCall::scoutRun(false);
+ 
+ 		if (_debugRectsEnabled) {
+ 			// Draw debug rectangles.
+@@ -247,6 +302,15 @@
  
  	_currentAllocatorIndex = (_currentAllocatorIndex + 1) & 0x1;
  	_drawCallAllocator[_currentAllocatorIndex].reset();
@@ -2032,7 +2131,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  }
  
  void GLContext::presentBufferSimple(Common::List<Common::Rect> &dirtyAreas) {
-@@ -262,6 +322,7 @@
+@@ -262,6 +326,7 @@
  	disposeResources();
  
  	_drawCallAllocator[_currentAllocatorIndex].reset();
@@ -2040,7 +2139,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  }
  
  void presentBuffer(Common::List<Common::Rect> &dirtyAreas) {
-@@ -301,12 +362,107 @@
+@@ -301,12 +366,107 @@
  
  RasterizationDrawCall::RasterizationDrawCall() : DrawCall(DrawCall_Rasterization) {
  	GLContext *c = gl_get_context();
@@ -2150,12 +2249,48 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  	if (c->_enableDirtyRectangles) {
  		computeDirtyRegion();
  	}
-@@ -352,13 +508,56 @@
- 	if (restoreState) {
- 		backupState = captureState();
+@@ -345,20 +505,90 @@
+ 	}
+ }
+ 
++// scout: one present replays its draw calls in a row. The state of the context is saved at the
++// first rasterisation call of a row and put back when the row ends (another kind of call, or the
++// end of the present); a call with the state and clip rectangle of the one before sets nothing.
++static bool s_scoutRun;
++static const RasterizationDrawCall *s_scoutRowLast;
++
++void RasterizationDrawCall::scoutRun(bool on) {
++	scoutEndRow();
++	s_scoutRun = on;
++}
++
+ void RasterizationDrawCall::execute(bool restoreState, const Common::Rect *clippingRectangle) const {
+ 	GLContext *c = gl_get_context();
+ 
++	static const RasterizationDrawCall::RasterizationState *rowApplied;
++	static Common::Rect rowClip;
+ 	RasterizationDrawCall::RasterizationState backupState;
+-	if (restoreState) {
+-		backupState = captureState();
++	if (restoreState && s_scoutRun && clippingRectangle) {
++		if (!s_scoutRowLast) {
++			scoutSaved() = captureState();
++			rowApplied = nullptr;
++		}
++		s_scoutRowLast = this;
++		restoreState = false;
++		if (rowApplied != _state || rowClip != *clippingRectangle) {
++			applyState(*_state, clippingRectangle);
++			rowApplied = _state;
++			rowClip = *clippingRectangle;
++		}
++	} else {
++		if (restoreState) {
++			backupState = captureState();
++		}
++		applyState(*_state, clippingRectangle);
  	}
 -	applyState(_state, clippingRectangle);
-+	applyState(*_state, clippingRectangle);
  
  	GLVertex *prevVertex = c->vertex;
  	int prevVertexCount = c->vertex_cnt;
@@ -2209,7 +2344,27 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  	c->draw_triangle_front = (gl_draw_triangle_func)_drawTriangleFront;
  	c->draw_triangle_back = (gl_draw_triangle_func)_drawTriangleBack;
  
-@@ -573,7 +772,11 @@
+@@ -441,6 +671,19 @@
+ 	}
+ }
+ 
++void RasterizationDrawCall::scoutEndRow() {
++	if (s_scoutRowLast) {
++		const RasterizationDrawCall *last = s_scoutRowLast;
++		s_scoutRowLast = nullptr;
++		last->applyState(scoutSaved(), nullptr);
++	}
++}
++
++RasterizationDrawCall::RasterizationState &RasterizationDrawCall::scoutSaved() {
++	static RasterizationState saved;
++	return saved;
++}
++
+ RasterizationDrawCall::RasterizationState RasterizationDrawCall::captureState() const {
+ 	RasterizationState state;
+ 	GLContext *c = gl_get_context();
+@@ -573,7 +816,11 @@
  	if (_vertexCount == other._vertexCount &&
  		_drawTriangleFront == other._drawTriangleFront &&
  		_drawTriangleBack == other._drawTriangleBack &&
@@ -2222,7 +2377,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  		for (int i = 0; i < _vertexCount; i++) {
  			if ((_vertex[i] != other._vertex[i])) {
  				return false;
-@@ -811,7 +1014,30 @@
+@@ -811,7 +1058,30 @@
  		viewportScaling[2] == other.viewportScaling[2];
  }
  
@@ -2255,7 +2410,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.cpp patched/graphics/tin
  }
 diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinygl/zdirtyrect.h
 --- patched.orig/graphics/tinygl/zdirtyrect.h	2026-12-26 05:10:56.256699400 +0100
-+++ patched/graphics/tinygl/zdirtyrect.h	2026-12-26 04:48:04.649256011 +0100
++++ patched/graphics/tinygl/zdirtyrect.h	2026-12-27 02:08:41.570717498 +0100
 @@ -136,6 +136,7 @@
  	GLVertex *_vertex;
  	gl_draw_triangle_func_ptr _drawTriangleFront, _drawTriangleBack;
@@ -2264,7 +2419,7 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinyg
  	struct RasterizationState {
  		bool enableScissor;
  		int scissor[4];
-@@ -189,7 +190,7 @@
+@@ -189,9 +190,12 @@
  		bool operator==(const RasterizationState &other) const;
  	};
  
@@ -2272,7 +2427,12 @@ diff -ru -x obj patched.orig/graphics/tinygl/zdirtyrect.h patched/graphics/tinyg
 +	const RasterizationState *_state; // scout: shared between calls with the same state
  
  	RasterizationState captureState() const;
++	static void scoutRun(bool on); // scout: a row of calls in presentBufferDirtyRects
++	static void scoutEndRow();
++	static RasterizationState &scoutSaved();
  	void applyState(const RasterizationState &state, const Common::Rect *clippingRectangle) const;
+ };
+ 
 diff -ru -x obj patched.orig/graphics/tinygl/zmath.cpp patched/graphics/tinygl/zmath.cpp
 --- patched.orig/graphics/tinygl/zmath.cpp	2026-12-26 14:05:34.184121517 +0100
 +++ patched/graphics/tinygl/zmath.cpp	2026-12-26 14:05:34.199165193 +0100
@@ -2300,3 +2460,204 @@ diff -ru -x obj patched.orig/graphics/tinygl/zmath.cpp patched/graphics/tinygl/z
  
  	for (int i = 0; i < 16; i++) {
  		m[i] = inv[i] * det;
+diff -ru -x obj patched.orig/graphics/tinygl/ztriangle.cpp patched/graphics/tinygl/ztriangle.cpp
+--- patched.orig/graphics/tinygl/ztriangle.cpp	2026-12-27 01:55:54.230784451 +0100
++++ patched/graphics/tinygl/ztriangle.cpp	2026-12-27 02:04:33.466001306 +0100
+@@ -27,6 +27,7 @@
+ 
+ #include "common/endian.h"
+ #include "graphics/tinygl/texelbuffer.h"
++#include "zbuffer.h" // scout: the copy beside this file
+ #include "graphics/tinygl/zbuffer.h"
+ #include "graphics/tinygl/zgl.h"
+ 
+@@ -34,6 +35,68 @@
+ 
+ static const int NB_INTERP = 8;
+ 
++// scout: TexelBuffer::getARGBAt() and FrameBuffer::applyModulation() as they stand in
++// texelbuffer.cpp and zbuffer.cpp, for the pixel that is compiled into the span loop.
++bool scoutPalTexel(const TexelBuffer *t, const byte *&idx, const byte *&pal, bool &alpha); // texelbuffer.cpp
++
++struct ScoutTexel : public TexelBuffer {
++	static FORCEINLINE uint wrap(uint wrap_mode, int coord, uint fracTextureUnit, uint fracTextureMask) {
++		switch (wrap_mode) {
++		case TGL_MIRRORED_REPEAT:
++			if (coord & fracTextureUnit)
++				return fracTextureMask - (coord & fracTextureMask);
++			return coord & fracTextureMask;
++		case TGL_CLAMP_TO_EDGE:
++			if (coord < 0)
++				return 0;
++			if ((uint) coord > fracTextureMask)
++				return fracTextureMask;
++			return coord;
++		default:
++			// Fall through
++		case TGL_REPEAT:
++			return coord & fracTextureMask;
++		}
++	}
++	static FORCEINLINE void get(const TexelBuffer *texture, uint wrap_s, uint wrap_t, int s, int t, uint8 &a, uint8 &r, uint8 &g, uint8 &b) {
++		const ScoutTexel *tb = static_cast<const ScoutTexel *>(texture);
++		const uint fracMask = (1 << ZB_POINT_ST_FRAC_BITS) - 1;
++		uint x, y;
++		x = wrap(wrap_s, s, tb->_fracTextureUnit, tb->_fracTextureMask) * tb->_widthRatio;
++		y = wrap(wrap_t, t, tb->_fracTextureUnit, tb->_fracTextureMask) * tb->_heightRatio;
++		tb->getARGBAt(
++			(x >> ZB_POINT_ST_FRAC_BITS) + (y >> ZB_POINT_ST_FRAC_BITS) * tb->_width,
++			x & fracMask, y & fracMask,
++			a, r, g, b
++		);
++	}
++	// The same for a palette texture: PalTexelBuffer::getARGBAt() as it stands in texelbuffer.cpp.
++	static FORCEINLINE void getPal(const TexelBuffer *texture, const byte *idx, const byte *pal, bool alpha, uint wrap_s, uint wrap_t, int s, int t, uint8 &a, uint8 &r, uint8 &g, uint8 &b) {
++		const ScoutTexel *tb = static_cast<const ScoutTexel *>(texture);
++		uint x, y;
++		x = wrap(wrap_s, s, tb->_fracTextureUnit, tb->_fracTextureMask) * tb->_widthRatio;
++		y = wrap(wrap_t, t, tb->_fracTextureUnit, tb->_fracTextureMask) * tb->_heightRatio;
++		uint c = idx[(x >> ZB_POINT_ST_FRAC_BITS) + (y >> ZB_POINT_ST_FRAC_BITS) * tb->_width];
++		if (c == 0) {
++			a = alpha ? 0 : 0xff;
++			r = g = b = 0;
++		} else {
++			const byte *p = pal + 3 * c;
++			a = 0xff; r = p[0]; g = p[1]; b = p[2];
++		}
++	}
++};
++
++static FORCEINLINE byte scoutSat16To8(uint32 x) {
++	x = (x + 128) >> 8; // rounding 16 to 8
++	return (byte)(x | -!!(x >> 8)); // branchfree saturation
++}
++
++static FORCEINLINE byte scoutFpMul(byte a, byte b) {
++	uint32 r = a * b;
++	return (byte)((r + (r >> 8) + 127) >> 8);
++}
++
+ static bool applyStipplePattern(int x, int y, const byte *stipple) {
+ 
+ 	int stippleX = x % 32;
+@@ -106,14 +169,15 @@
+ }
+ 
+ template <bool kDepthWrite, bool kSmoothMode, bool kFogMode, bool kEnableAlphaTest, bool kEnableScissor, bool kEnableBlending, bool kStencilEnabled, bool kDepthTestEnabled>
+-void FrameBuffer::putPixelTexture(int fbOffset, const TexelBuffer *texture,
++FORCEINLINE void FrameBuffer::scoutPutPixelTexture(int fbOffset, const TexelBuffer *texture,
+                                   FrameBuffer::ColorMode colorMode,
+                                   uint wrap_s, uint wrap_t, uint *pz, byte *ps, int _a,
+                                   int x, int y, uint &z, int &t, int &s,
+                                   uint &r, uint &g, uint &b, uint &a,
+                                   int &dzdx, int &dsdx, int &dtdx, int &drdx, int &dgdx, int &dbdx, uint dadx,
+-                                  uint &fog, int fog_r, int fog_g, int fog_b, int &dfdx) {
+-	if (kEnableScissor && scissorPixel(x + _a, y)) {
++                                  uint &fog, int fog_r, int fog_g, int fog_b, int &dfdx,
++                                  bool scoutIn, const byte *scoutIdx, const byte *scoutPal, bool scoutAlpha) {
++	if (kEnableScissor && !scoutIn && scissorPixel(x + _a, y)) {
+ 		goto end;
+ 	}
+ 
+@@ -135,12 +199,26 @@
+ 	}
+ 	if (depthTestResult) {
+ 		uint8 c_a, c_r, c_g, c_b;
+-		texture->getARGBAt(wrap_s, wrap_t, s, t, c_a, c_r, c_g, c_b);
++		if (!kFogMode && !kStencilEnabled && !kEnableBlending) {
++			if (scoutIdx)
++				ScoutTexel::getPal(texture, scoutIdx, scoutPal, scoutAlpha, wrap_s, wrap_t, s, t, c_a, c_r, c_g, c_b);
++			else
++				ScoutTexel::get(texture, wrap_s, wrap_t, s, t, c_a, c_r, c_g, c_b);
++		}
++		else
++			texture->getARGBAt(wrap_s, wrap_t, s, t, c_a, c_r, c_g, c_b);
+ 		switch (colorMode) {
+ 		case ColorMode::NoInterpolation:
+ 			break;
+ 		case ColorMode::Default:
+-			applyModulation(a, r, g, b, c_a, c_r, c_g, c_b);
++			if (!kFogMode && !kStencilEnabled && !kEnableBlending) {
++				c_a = scoutFpMul(scoutSat16To8(a), c_a);
++				c_r = scoutFpMul(scoutSat16To8(r), c_r);
++				c_g = scoutFpMul(scoutSat16To8(g), c_g);
++				c_b = scoutFpMul(scoutSat16To8(b), c_b);
++			} else {
++				applyModulation(a, r, g, b, c_a, c_r, c_g, c_b);
++			}
+ 			break;
+ 		case ColorMode::CustomTexEnv:
+ 			applyTextureEnvironment(
+@@ -170,6 +248,18 @@
+ 	}
+ }
+ 
++template <bool kDepthWrite, bool kSmoothMode, bool kFogMode, bool kEnableAlphaTest, bool kEnableScissor, bool kEnableBlending, bool kStencilEnabled, bool kDepthTestEnabled>
++void FrameBuffer::putPixelTexture(int fbOffset, const TexelBuffer *texture,
++                                  FrameBuffer::ColorMode colorMode,
++                                  uint wrap_s, uint wrap_t, uint *pz, byte *ps, int _a,
++                                  int x, int y, uint &z, int &t, int &s,
++                                  uint &r, uint &g, uint &b, uint &a,
++                                  int &dzdx, int &dsdx, int &dtdx, int &drdx, int &dgdx, int &dbdx, uint dadx,
++                                  uint &fog, int fog_r, int fog_g, int fog_b, int &dfdx) {
++	scoutPutPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kEnableAlphaTest, kEnableScissor, kEnableBlending, kStencilEnabled, kDepthTestEnabled>
++	                    (fbOffset, texture, colorMode, wrap_s, wrap_t, pz, ps, _a, x, y, z, t, s, r, g, b, a, dzdx, dsdx, dtdx, drdx, dgdx, dbdx, dadx, fog, fog_r, fog_g, fog_b, dfdx, false, nullptr, nullptr, false);
++}
++
+ template <bool kDepthWrite, bool kEnableScissor, bool kStencilEnabled, bool kDepthTestEnabled>
+ void FrameBuffer::putPixelDepth(uint *pz, byte *ps, int _a, int x, int y, uint &z, int &dzdx, bool stippleEnabled) {
+ 	if (kEnableScissor && scissorPixel(x + _a, y)) {
+@@ -209,6 +299,8 @@
+                                FrameBuffer::ColorMode colorMode, bool kInterpZ,
+                                bool kInterpST, bool kInterpSTZ, bool stippleEnabled) {
+ 	const TexelBuffer *texture = nullptr;
++	const byte *scoutIdx = nullptr, *scoutPal = nullptr; // scout: set for a palette texture
++	bool scoutAlpha = false;
+ 	float fdzdx = 0, fndzdx = 0, ndszdx = 0, ndtzdx = 0;
+ 
+ 	ZBufferPoint *tp, *pr1 = 0, *pr2 = 0, *l1 = 0, *l2 = 0;
+@@ -366,6 +458,8 @@
+ 
+ 	if (colorMode != ColorMode::NoInterpolation && (kInterpST || kInterpSTZ)) {
+ 		texture = _currentTexture;
++		if (!kFogMode && !kStencilEnabled && !kBlendingEnabled)
++			scoutPalTexel(texture, scoutIdx, scoutPal, scoutAlpha);
+ 		fdzdx = (float)dzdx;
+ 		fndzdx = NB_INTERP * fdzdx;
+ 		ndszdx = NB_INTERP * dszdx;
+@@ -584,6 +678,9 @@
+ 				int dsdx, dtdx;
+ 
+ 				n = (x2 >> 16) - x1;
++				// scout: the span's pixels are x1 to x2 >> 16 on line y
++				const bool scoutIn = kEnableScissor && _clipRectangle.top <= y && y < _clipRectangle.bottom
++				                     && _clipRectangle.left <= x1 && (x2 >> 16) < _clipRectangle.right;
+ 				fz = (float)z1;
+ 				zinv = (float)(1.0 / fz);
+ 
+@@ -617,7 +714,11 @@
+ 						zinv = (float)(1.0 / fz);
+ 					}
+ 					for (int _a = 0; _a < NB_INTERP; _a++) {
+-						putPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kAlphaTestEnabled, kEnableScissor, kBlendingEnabled, kStencilEnabled, kDepthTestEnabled>
++						if (!kFogMode && !kStencilEnabled && !kBlendingEnabled)
++							scoutPutPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kAlphaTestEnabled, kEnableScissor, kBlendingEnabled, kStencilEnabled, kDepthTestEnabled>
++						               (pp, texture, colorMode, _wrapS, _wrapT, pz, ps, _a, x, y, z, t, s, r, g, b, a, dzdx, dsdx, dtdx, drdx, dgdx, dbdx, dadx, fog, fog_r, fog_g, fog_b, dfdx, scoutIn, scoutIdx, scoutPal, scoutAlpha);
++						else
++							putPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kAlphaTestEnabled, kEnableScissor, kBlendingEnabled, kStencilEnabled, kDepthTestEnabled>
+ 						               (pp, texture, colorMode, _wrapS, _wrapT, pz, ps, _a, x, y, z, t, s, r, g, b, a, dzdx, dsdx, dtdx, drdx, dgdx, dbdx, dadx, fog, fog_r, fog_g, fog_b, dfdx);
+ 					}
+ 					pp += NB_INTERP;
+@@ -644,7 +745,11 @@
+ 				}
+ 
+ 				while (n >= 0) {
+-					putPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kAlphaTestEnabled, kEnableScissor, kBlendingEnabled, kStencilEnabled, kDepthTestEnabled>
++					if (!kFogMode && !kStencilEnabled && !kBlendingEnabled)
++						scoutPutPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kAlphaTestEnabled, kEnableScissor, kBlendingEnabled, kStencilEnabled, kDepthTestEnabled>
++					               (pp, texture, colorMode, _wrapS, _wrapT, pz, ps, 0, x, y, z, t, s, r, g, b, a, dzdx, dsdx, dtdx, drdx, dgdx, dbdx, dadx, fog, fog_r, fog_g, fog_b, dfdx, scoutIn, scoutIdx, scoutPal, scoutAlpha);
++					else
++						putPixelTexture<kDepthWrite, kSmoothMode, kFogMode, kAlphaTestEnabled, kEnableScissor, kBlendingEnabled, kStencilEnabled, kDepthTestEnabled>
+ 					               (pp, texture, colorMode, _wrapS, _wrapT, pz, ps, 0, x, y, z, t, s, r, g, b, a, dzdx, dsdx, dtdx, drdx, dgdx, dbdx, dadx, fog, fog_r, fog_g, fog_b, dfdx);
+ 					pp += 1;
+ 					if (kInterpZ) {

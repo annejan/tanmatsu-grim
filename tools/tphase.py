@@ -38,5 +38,5 @@ for spec in sys.argv[5:]:
     w = S[max(a, 0):b]
     c = collections.Counter(name(s[0]) if (s[2] & 0xff) != 2 else 'WAIT: ' + next((name(x) for x in s[3:] if x and not name(x).startswith(('0x', 'xQueue', 'vPort', 'xTask', 'prv', 'pthread_cond', 'pthread_mutex', 'vTask', 'rv_utils', 'sd_host', 'sdmmc', 'esp_', 'xPort', 'ulTask'))), '?') for s in w)
     print('\n== %s: %d samples' % (n, len(w)))
-    for k, v in c.most_common(22):
+    for k, v in c.most_common(int(os.environ.get("TPHASE_TOP", "22"))):
         print('  %5.1f%%  %s' % (100.0 * v / max(len(w), 1), k))

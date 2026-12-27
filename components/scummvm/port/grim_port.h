@@ -25,6 +25,9 @@ extern void (*grim_port_key_hook)(int key);
 /// Pictures shown, and the time updateScreen() took for them, in microseconds.
 extern volatile uint32_t grim_port_pictures;
 extern volatile uint32_t grim_port_present_us;
+/// Writes last.txt in the game folder: the version, the set, the pictures
+/// shown so far and the memory. A start check reads it; no camera needed.
+void grim_port_last(const char* set, const char* state);
 
 int64_t  grim_port_us(void);
 uint32_t grim_port_psram_free(void);

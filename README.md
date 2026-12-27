@@ -8,17 +8,22 @@ software renderer TinyGL, drawn at 320x240 and scaled to the panel.
 **Status:** not released. Scripts tested it on the badge: the start of the
 game, the casino and the docks run with films, speech and music, and saving,
 loading and leaving work. Nobody has played it by hand yet, and the whole
-game has not been on the badge.
+game has not been on the badge. "Not tried by hand" below lists what that
+leaves open.
 
 You need the files of the game. The app and this repository contain no game
-data: **buy Grim Fandango Remastered on [GOG](https://www.gog.com)**. The app
+data: **buy
+[Grim Fandango Remastered on GOG](https://www.gog.com/en/game/grim_fandango_remastered)**.
+The app
 plays the original game that is inside the Remastered edition, not the
 remastered pictures.
 
 ## Game data
 
-Install the game on a PC, or unpack the installer, and find the folder with
-the `.LAB` files. Copy these to `/grim` on the SD card (2.6 GB):
+Install the game on a PC and find the folder with the `.LAB` files. GOG's
+Linux installer is a zip file with a script in front: `unzip` opens it
+without running it, and the folder is `data/noarch/game/bin`. Copy these to
+`/grim` on the SD card (2.6 GB, 42 files):
 
 | On the card | What |
 |---|---|
@@ -29,8 +34,15 @@ the `.LAB` files. Copy these to `/grim` on the SD card (2.6 GB):
 | `/grim/CREDITS.LAB`, `/grim/grim.en.tab` | credits, texts |
 | `/grim/FontsHD/` | the fonts |
 
-`commentary.lab` and the other `grim.*.tab` files are not needed. When a
-file is missing the app says so.
+`commentary.lab`, the other `grim.*.tab` files, `MoviesHD` and the rest of
+the folder are not needed. When a file is missing the app says so. On Linux:
+
+```
+cd <game folder>
+mkdir -p <card>/grim
+cp *.LAB grim.en.tab <card>/grim/
+cp -r FontsHD <card>/grim/
+```
 
 ### Cutscenes
 
@@ -40,10 +52,11 @@ which the badge cannot play. Convert them once on the PC, with
 
 ```
 tools/films.sh <game folder> films
+cp -r films <card>/grim/
 ```
 
-That takes about 8 minutes and makes 48 files of 0.49 GB together. Copy the
-folder to the card as `/grim/films`. Without it the game runs, but skips
+That takes about 8 minutes and makes 48 files of 0.49 GB together, which go
+to the card as `/grim/films`. Without them the game runs, but skips
 every cutscene. `tools/films.sh` without arguments shows its options (a
 larger picture, another language for the speech).
 
@@ -67,14 +80,30 @@ The game's own menu is not there: the Remastered edition draws it with
 pictures this app leaves out. F2, F3 and the power button are the app's own.
 There is one save game, `/grim/saves/grim01.gsv`.
 
+The app writes `/grim/last.txt` when it has drawn its first pictures and at
+each new scene: the version, the scene, the pictures shown and the free
+memory. It tells that a start worked when nobody looked at the panel.
+
 ## Limits
 
-- 5 to 10 pictures a second in busy scenes, more in quiet ones. Game time
-  follows the clock, so walking and speech keep their speed.
+- 6 to 10 pictures a second in busy scenes (the docks of year 2: 6 to 8),
+  more in quiet ones. Game time follows the clock, so walking and speech
+  keep their speed.
 - A save or a load takes some seconds and the game stands still meanwhile.
 - English texts only.
 - No mouse, no gamepad.
 - Escape from Monkey Island (the same engine) does not fit in memory.
+
+## Not tried by hand
+
+Scripts pressed the keys in every test so far. Nobody has yet:
+
+- played with the real keys, or pressed F2, F3 or the power button;
+- judged the speech, its timing against the lips, or the subtitles at
+  320x240;
+- played past Manny's office: the whole game was never on the badge, and 46
+  of the 48 cutscenes never played there;
+- installed the app from the launcher.
 
 ## Install
 
