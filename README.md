@@ -35,7 +35,9 @@ without running it, and the folder is `data/noarch/game/bin`. Copy these to
 | `/grim/FontsHD/` | the fonts |
 
 `commentary.lab`, the other `grim.*.tab` files, `MoviesHD` and the rest of
-the folder are not needed. When a file is missing the app says so. On Linux:
+the folder are not needed. When a file is missing the app says so: an
+error stops the game with the engine's own text on the panel, and that text
+is also written to `/grim/error.txt`. On Linux:
 
 ```
 cd <game folder>

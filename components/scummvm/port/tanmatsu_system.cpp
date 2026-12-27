@@ -175,6 +175,9 @@ void OSystem_Tanmatsu::quit() {
     back_to_launcher();
 }
 
+// The engine's last error text (logMessage()), for fatalError().
+static char s_error[400];
+
 void OSystem_Tanmatsu::fatalError() {
     ESP_LOGE(TAG, "Fatal error");
     s_stopping = true;
@@ -185,8 +188,30 @@ void OSystem_Tanmatsu::fatalError() {
     // be mixed while the message waits for a key.
     audio_stop();
     crashlog_pause(true);
+    // What the engine said, on the panel and on the card: a release build keeps no log, so
+    // error.txt is the only trace of a stop that nobody watched.
+    static char text[sizeof(s_error) + 96];
+    if (s_error[0] == 0) {
+        snprintf(s_error, sizeof(s_error), "(the engine gave no text)");
+    }
+    FILE* file = fopen(SCUMMVM_DIR "/error.txt", "w");
+    if (file != nullptr) {
+        fprintf(file, "%s\n", s_error);
+        fclose(file);
+    }
+    // The screen does not fold a line: fold at a space after 50 letters.
+    for (size_t n = 0, column = 0; s_error[n] != 0; n++, column++) {
+        if (s_error[n] == '\n') {
+            column = 0;
+        } else if (s_error[n] == ' ' && column >= 50) {
+            s_error[n] = '\n';
+            column     = 0;
+        }
+    }
+    snprintf(text, sizeof(text), "The game stopped with an error:\n\n%s\n\nThis text is in " SCUMMVM_FOLDER "/error.txt on the SD card.",
+             s_error);
     if (s_fatal != nullptr) {
-        s_fatal("ScummVM stopped with an error.\n\nThe log is in " SCUMMVM_FOLDER " on the SD card.");
+        s_fatal(text);
     }
     back_to_launcher();
 }
@@ -196,6 +221,10 @@ void OSystem_Tanmatsu::logMessage(LogMessageType::Type type, const char* message
     FILE* out = (type == LogMessageType::kError || type == LogMessageType::kWarning) ? stderr : stdout;
     fputs(message, out);
     if (type == LogMessageType::kError) {
+        snprintf(s_error, sizeof(s_error), "%s", message);
+        for (size_t n = strlen(s_error); n > 0 && (s_error[n - 1] == '\n' || s_error[n - 1] == '!'); n--) {
+            s_error[n - 1] = 0;  // ScummVM adds "!" and a new line
+        }
         fflush(out);
 #ifndef SCUMMVM_RELEASE
         sdlog_printf("ScummVM error: %s", message);
